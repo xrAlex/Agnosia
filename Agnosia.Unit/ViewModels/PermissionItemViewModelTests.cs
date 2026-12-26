@@ -8,6 +8,57 @@ namespace Agnosia.Unit.ViewModels;
 
 public sealed class PermissionItemViewModelTests
 {
+    [Fact]
+    public async Task File_shuttle_respects_work_profile_permission_availability_and_allows_personal_requests()
+    {
+        static AgnosiaModuleRequirement Files(PermissionKind kind, bool canRequest) =>
+            AgnosiaModuleRequirementFactory.FromPermission(TestSnapshots.Permission(kind, false, canRequest));
+
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(workProfileAvailable: false,
+                workProfileState: WorkProfileStateKind.Unavailable),
+            Modules = [TestSnapshots.FileShuttleModule(requirements:
+                [Files(PermissionKind.PersonalAllFiles, true), Files(PermissionKind.WorkAllFiles, false)])]
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var module = Assert.Single(owner.Modules);
+        module.OpenCommand.Execute(null);
+        var work = module.Requirements.Single(item => item.PermissionKind == PermissionKind.WorkAllFiles);
+        Assert.False(work.CanRequest);
+        Assert.False(work.RequestCommand.CanExecute(null));
+        Assert.Contains("профиль", work.Description);
+        await work.RequestCommand.ExecuteAsync(null);
+        Assert.Empty(services.PermissionRequests);
+
+        var personal = module.Requirements.Single(item => item.PermissionKind == PermissionKind.PersonalAllFiles);
+        Assert.True(personal.RequestCommand.CanExecute(null));
+        await personal.RequestCommand.ExecuteAsync(null);
+        Assert.Equal([PermissionKind.PersonalAllFiles], services.PermissionRequests);
+
+        services.DashboardProfile = TestSnapshots.Dashboard();
+        services.Modules = [TestSnapshots.FileShuttleModule(requirements: [Files(PermissionKind.WorkAllFiles, true)])];
+        await owner.RefreshCommand.ExecuteAsync(null);
+        var resumed = Assert.Single(module.Requirements);
+        Assert.True(resumed.RequestCommand.CanExecute(null));
+        await resumed.RequestCommand.ExecuteAsync(null);
+        Assert.Equal([PermissionKind.PersonalAllFiles, PermissionKind.WorkAllFiles], services.PermissionRequests);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Module_help_cannot_start_a_disabled_permission_request(bool granted, bool canRequest)
+    {
+        var requirement = AgnosiaModuleRequirementFactory.FromPermission(
+            TestSnapshots.Permission(PermissionKind.Overlay, granted, canRequest));
+        var item = new AgnosiaModuleRequirementViewModel(TestWorkspaceFactory.Create(), requirement);
+
+        Assert.False(item.CanRequest);
+        Assert.False(item.RestrictedSettingsHelp.OpenSettingsCommand.CanExecute(null));
+    }
+
     [Theory]
     [InlineData(PermissionKind.UsageStats)]
     public async Task App_settings_return_refreshes_permission_without_reloading_apps(PermissionKind kind)

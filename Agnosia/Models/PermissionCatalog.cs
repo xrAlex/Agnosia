@@ -86,7 +86,8 @@ internal static class PermissionCatalog
             definition.Description,
             permission.IsGranted,
             permission.Kind,
-            definition.RequestLabel);
+            definition.RequestLabel,
+            permission.CanRequest);
     }
 
     private static PermissionDefinition GetDefinition(PermissionKind kind)

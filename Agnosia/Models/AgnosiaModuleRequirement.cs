@@ -7,18 +7,21 @@ public sealed record AgnosiaModuleRequirement
     public bool IsSatisfied { get; }
     public PermissionKind? PermissionKind { get; }
     public string ActionLabel { get; }
+    public bool CanRequest { get; }
 
     internal AgnosiaModuleRequirement(
         string title,
         string description,
         bool isSatisfied,
         PermissionKind? permissionKind = null,
-        string actionLabel = "")
+        string actionLabel = "",
+        bool canRequest = true)
     {
         Title = title;
         Description = description;
         IsSatisfied = isSatisfied;
         PermissionKind = permissionKind;
         ActionLabel = actionLabel;
+        CanRequest = canRequest && !isSatisfied && permissionKind.HasValue;
     }
 }

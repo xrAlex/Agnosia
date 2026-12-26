@@ -169,6 +169,11 @@ internal sealed class AndroidPermissionCoordinator(
         CancellationToken cancellationToken,
         string successMessage)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        // The user may pause work apps while a permission dialog is still open.
+        if (WorkProfileLaunchPreflight.GetPausedProfileError(commandRunner.CurrentActivity) is { } error)
+            return Task.FromResult(OperationResult.Failure(error));
+
         return commandRunner.RunVoidOperationAsync(
             new Intent(action),
             true,
@@ -206,6 +211,9 @@ internal sealed class AndroidPermissionCoordinator(
         AgnosiaRuntime.Initialize(activity);
         if (profile == ProfileKind.Work)
         {
+            if (WorkProfileLaunchPreflight.GetPausedProfileError(activity) is { } error)
+                return OperationResult.Failure(error);
+
             // Use the existing permission route so previously provisioned profiles
             // do not need new cross-profile intent filters after an app update.
             var intent = new Intent(AgnosiaActions.RequestUsageStatsAccess);

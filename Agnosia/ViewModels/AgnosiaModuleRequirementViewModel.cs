@@ -9,22 +9,27 @@ public sealed partial class AgnosiaModuleRequirementViewModel(
     AgnosiaModuleRequirement snapshot) : ObservableObject
 {
     public RestrictedPermissionHelpViewModel RestrictedSettingsHelp { get; } =
-        new(owner, snapshot.PermissionKind, snapshot.IsSatisfied, !snapshot.IsSatisfied && snapshot.PermissionKind.HasValue);
+        new(owner, snapshot.PermissionKind, snapshot.IsSatisfied, snapshot.CanRequest);
 
     public string Title => snapshot.Title;
 
-    public string Description => snapshot.Description;
+    private bool WorkFilesUnavailable =>
+        !IsSatisfied && !CanRequest && PermissionKind == Models.PermissionKind.WorkAllFiles;
+
+    public string Description => WorkFilesUnavailable
+        ? "Рабочий профиль недоступен. Включите рабочие приложения в Android и вернитесь в Agnosia."
+        : snapshot.Description;
 
     public bool IsSatisfied => snapshot.IsSatisfied;
 
     public PermissionKind? PermissionKind => snapshot.PermissionKind;
 
-    public string StatusLabel => IsSatisfied ? "Готово" : "Нужно действие";
+    public string StatusLabel => IsSatisfied ? "Готово" : WorkFilesUnavailable ? "Недоступно" : "Нужно действие";
 
     public string ActionLabel =>
         string.IsNullOrWhiteSpace(snapshot.ActionLabel) ? "Открыть" : snapshot.ActionLabel;
 
-    public bool CanRequest => !IsSatisfied && PermissionKind.HasValue;
+    public bool CanRequest => snapshot.CanRequest;
 
     [RelayCommand(CanExecute = nameof(CanRequest))]
     private Task RequestAsync()
