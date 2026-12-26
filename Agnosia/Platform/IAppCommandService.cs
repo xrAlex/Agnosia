@@ -6,6 +6,9 @@ public interface IAppCommandService
 {
     Task<OperationResult> CloneAsync(AppSnapshot app, CancellationToken cancellationToken = default);
 
+    Task<OperationResult> CloneForMoveAsync(AppSnapshot app, CancellationToken cancellationToken = default)
+        => CloneAsync(app, cancellationToken);
+
     Task<OperationResult> VerifyWorkCopyAsync(AppSnapshot app, CancellationToken cancellationToken = default);
 
     Task<OperationResult> UninstallAsync(AppSnapshot app, CancellationToken cancellationToken = default);

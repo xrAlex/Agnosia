@@ -97,7 +97,7 @@ public sealed partial class DummyActivity
                     ActionRequestAllFilesAccess();
                     break;
                 case AgnosiaActions.InstallPackage:
-                    ActionInstallPackage();
+                    RunAction(ActionInstallPackageAsync, "Android не смог подготовить установку приложения.");
                     break;
                 case AgnosiaActions.UninstallPackage:
                     ActionUninstallPackage();

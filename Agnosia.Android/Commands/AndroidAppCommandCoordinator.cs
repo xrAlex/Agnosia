@@ -25,9 +25,10 @@ internal sealed class AndroidAppCommandCoordinator(
         AndroidCommandContract.ExtraShortcutToken
     ];
 
-    public async Task<OperationResult> CloneAsync(AppSnapshot app, CancellationToken cancellationToken)
+    public async Task<OperationResult> CloneAsync(AppSnapshot app, bool forMove, CancellationToken cancellationToken)
     {
         OperationResult result;
+        var keepVisible = false;
         if (app.IsSystem && app.Profile == ProfileKind.Personal)
         {
             result = await AndroidProfileCommandGateway.EnableSystemAppInWorkProfileAsync(
@@ -75,17 +76,20 @@ internal sealed class AndroidAppCommandCoordinator(
                     intent.PutExtra(AndroidCommandContract.ExtraSourceVersionCode, versionCode);
             }
 
-            result = await (app.Profile == ProfileKind.Personal
-                ? commandRunner.RunPackageOperationAsync(intent, true, cancellationToken,
-                    "Приложение скопировано в рабочий профиль.")
-                : commandRunner.RunPackageOperationAsync(intent, false, cancellationToken,
-                    "Приложение скопировано в личный профиль."))
+            var toWork = app.Profile == ProfileKind.Personal;
+            var installation = await commandRunner.StartActivityForResultAsync(intent, toWork, cancellationToken)
                 .ConfigureAwait(false);
+            result = AndroidActivityResultApi.ToPackageOperationResult(installation, toWork
+                ? "Приложение скопировано в рабочий профиль."
+                : "Приложение скопировано в личный профиль.");
+            keepVisible = !forMove && installation.Data?.GetBooleanExtra(
+                AndroidCommandContract.ResultWorkCopyWasManuallyVisible, false) == true;
         }
 
         if (!result.Succeeded || app.Profile != ProfileKind.Personal) return result;
 
         AndroidKnownWorkPackages.Remember(app.PackageName);
+        if (keepVisible) return result;
 
         var freezeResult = await HideClonedWorkAppAsync(
             app with

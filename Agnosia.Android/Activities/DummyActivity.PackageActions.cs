@@ -1,4 +1,5 @@
 using Agnosia.Android.Receivers;
+using Agnosia.Android.Services;
 using Android.Content;
 using Android.Content.PM;
 using AndroidProcess = Android.OS.Process;
@@ -13,6 +14,7 @@ public sealed partial class DummyActivity
     private InstallSessionCallback? _installSessionCallback;
     private PackageInstaller? _observedInstaller;
     private int? _installSessionId;
+    private Guid? _manuallyVisibleCopyCommand;
 
     private void HandlePackageInstallerUserActionResult(Result resultCode)
     {
@@ -94,7 +96,7 @@ public sealed partial class DummyActivity
         _packageInstallerCallback = null;
     }
 
-    private void ActionInstallPackage()
+    private async Task ActionInstallPackageAsync(CancellationToken cancellationToken)
     {
         var intent = Intent;
         if (intent is null)
@@ -106,6 +108,7 @@ public sealed partial class DummyActivity
         var packageName = intent.GetStringExtra("package");
         var isSystem = intent.GetBooleanExtra("is_system", false);
 
+        _manuallyVisibleCopyCommand = null;
         if (isSystem)
         {
             if (!_isProfileOwner || _policyManager is null || string.IsNullOrWhiteSpace(packageName))
@@ -125,39 +128,41 @@ public sealed partial class DummyActivity
             return;
         }
 
-        // Capture state before starting the session: an old installed copy is
-        // not evidence that a later update succeeded.
-        bool? initiallyInstalled = null;
-        try
-        {
-            initiallyInstalled = IsPackageInstalledForRecovery(packageName);
-        }
-        catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception))
-        {
-            Log.Warn(LogTag,
-                $"Cannot read initial package state; awaiting installer callback. package={packageName}, error={exception.GetType().Name}.");
-        }
-        var wasInstalled = initiallyInstalled != false;
+        // Capture installation, version and visibility for the same operation. A visible app can
+        // still be isolated when its monitor is waiting to hide it.
+        var command = _commandCorrelationId;
         var reuseExistingWorkCopy = intent.GetBooleanExtra(AndroidCommandContract.ExtraReuseExistingWorkCopy, false);
+        var checkWorkCopy = reuseExistingWorkCopy && _isProfileOwner && !string.IsNullOrWhiteSpace(packageName);
         long? sourceVersionCode = reuseExistingWorkCopy
                                    && intent.HasExtra(AndroidCommandContract.ExtraSourceVersionCode)
             ? intent.GetLongExtra(AndroidCommandContract.ExtraSourceVersionCode, -1)
             : null;
+        bool? initiallyInstalled = null;
         long? workVersionCode = null;
-        if (reuseExistingWorkCopy && initiallyInstalled == true && !string.IsNullOrWhiteSpace(packageName))
+        try
         {
-            try
+            if (checkWorkCopy)
             {
-                workVersionCode = PackageManager?.GetPackageInfo(
-                    packageName, AndroidSystemApi.GetInstalledApplicationFlags())?.LongVersionCode;
+                using var operation = await HiddenAppSessionConcurrency.EnterOperationAsync(cancellationToken);
+                if (_finishRequested || command != _commandCorrelationId) return;
+                cancellationToken.ThrowIfCancellationRequested();
+                (initiallyInstalled, workVersionCode) = ReadWorkCopyBeforeInstall(packageName!, command);
             }
-            catch (Exception exception) when (exception is PackageManager.NameNotFoundException
-                                              || AndroidRecoverableException.IsMatch(exception))
+            else
             {
-                Log.Warn(LogTag,
-                    $"Cannot read work package version before copying. package={packageName}, error={exception.GetType().Name}.");
+                initiallyInstalled = IsPackageInstalledForRecovery(packageName);
             }
         }
+        catch (PackageManager.NameNotFoundException)
+        {
+            initiallyInstalled = false;
+        }
+        catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception))
+        {
+            Log.Warn(LogTag,
+                $"Cannot confirm initial package state. package={packageName}, error={exception.GetType().Name}.");
+        }
+        var wasInstalled = initiallyInstalled != false;
         Log.Info(LogTag,
             $"Install requested. correlationId={_commandCorrelationId}, package={packageName}, wasInstalled={wasInstalled}, sourceVersionCode={sourceVersionCode?.ToString() ?? "unknown"}, workVersionCode={workVersionCode?.ToString() ?? "unknown"}, user={AndroidProcess.MyUserHandle()}.");
         LogInstallPackageState(packageName, "before_install");
@@ -193,6 +198,30 @@ public sealed partial class DummyActivity
         if (!_finishRequested && !string.IsNullOrWhiteSpace(packageName))
             RunAction(token => RecoverNewPackageInstallationAsync(packageName, wasInstalled, token),
                 "Android не смог проверить завершение установки.");
+    }
+
+    private (bool? Installed, long? Version) ReadWorkCopyBeforeInstall(string packageName, Guid command)
+    {
+        var package = PackageManager?.GetPackageInfo(packageName, AndroidSystemApi.GetInstalledApplicationFlags());
+        if (package?.ApplicationInfo is not { } application) return (null, null);
+        var installed = (application.Flags & ApplicationInfoFlags.Installed) != 0;
+        if (!installed) return (false, null);
+
+        try
+        {
+            var hidden = _policyManager?.IsApplicationHidden(
+                AgnosiaUtilities.GetAdminComponent(this, AdminReceiverType), packageName);
+            var awaitingHide = HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(packageName);
+            if (PackageCopyPreflight.WasManuallyVisible(installed, hidden, awaitingHide))
+                _manuallyVisibleCopyCommand = command;
+        }
+        catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception))
+        {
+            Log.Warn(LogTag,
+                $"Cannot confirm manual visibility before copying. package={packageName}, error={exception.GetType().Name}.");
+        }
+
+        return (true, package.LongVersionCode);
     }
 
     private bool IsPackageInstalledForRecovery(string? packageName)

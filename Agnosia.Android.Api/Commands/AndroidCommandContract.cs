@@ -54,6 +54,7 @@ public static class AndroidCommandContract
     public const string ResultAppVersionCode = "app_version_code";
     public const string ResultAppVersionName = "app_version_name";
     public const string ResultHideImmediately = "hide_immediately";
+    public const string ResultWorkCopyWasManuallyVisible = "work_copy_was_manually_visible";
     public const string ResultPreHideSucceeded = "pre_hide_succeeded";
     public const string ResultLaunchJson = "launch_json";
     public const string ResultToggleSuccess = "toggle_success";

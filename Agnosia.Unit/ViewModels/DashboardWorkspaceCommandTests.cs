@@ -207,6 +207,7 @@ public sealed class DashboardWorkspaceCommandTests
         await app.MoveToWorkCommand.ExecuteAsync(null);
 
         Assert.Single(services.CloneRequests);
+        Assert.Equal(1, services.CloneForMoveCount);
         Assert.Single(services.VerifyWorkCopyRequests);
         Assert.Single(services.UninstallRequests);
         Assert.Equal(["Clone", "VerifyWorkCopy", "Uninstall"], services.AppCommandCalls);
@@ -256,6 +257,7 @@ public sealed class DashboardWorkspaceCommandTests
         else
             await app.CloneCommand.ExecuteAsync(null);
 
+        Assert.Equal(move ? 1 : 0, services.CloneForMoveCount);
         Assert.Equal(1, services.DashboardProfileLoadCount);
         await AsyncAssert.EventuallyAsync(() => viewModel.WorkAppsCount == 1,
             "The installed work copy must appear even when its completion result was lost.");

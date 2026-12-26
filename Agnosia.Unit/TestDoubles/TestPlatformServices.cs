@@ -107,6 +107,7 @@ public sealed class TestPlatformServices :
     public int OpenWorkProfileSettingsCallCount { get; private set; }
 
     public List<AppSnapshot> CloneRequests { get; } = [];
+    public int CloneForMoveCount { get; private set; }
 
     public List<AppSnapshot> VerifyWorkCopyRequests { get; } = [];
 
@@ -258,6 +259,12 @@ public sealed class TestPlatformServices :
         return CloneHandler is null
             ? Task.FromResult(DefaultOperationResult)
             : CloneHandler(app, cancellationToken);
+    }
+
+    public Task<OperationResult> CloneForMoveAsync(AppSnapshot app, CancellationToken cancellationToken = default)
+    {
+        CloneForMoveCount++;
+        return CloneAsync(app, cancellationToken);
     }
 
     public Task<OperationResult> VerifyWorkCopyAsync(

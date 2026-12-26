@@ -66,6 +66,9 @@ public sealed partial class DummyActivity
         if (_hasAuthenticatedCommand)
         {
             data ??= new Intent();
+            if (_commandKind == AndroidCommandKind.InstallPackage && resultCode == Result.Ok
+                && _manuallyVisibleCopyCommand == _commandCorrelationId)
+                data.PutExtra(AndroidCommandContract.ResultWorkCopyWasManuallyVisible, true);
             data.SetAction(AgnosiaActions.CommandResult);
             data.PutExtra(
                 AndroidCommandContract.ExtraCommandCorrelationId,

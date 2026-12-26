@@ -2,6 +2,9 @@ namespace Agnosia.Android.Activities;
 
 internal static class PackageCopyPreflight
 {
+    public static bool WasManuallyVisible(bool? installed, bool? hidden, bool? awaitingHide) =>
+        installed == true && hidden == false && awaitingHide == false;
+
     public static bool CanReuseExistingPackage(
         bool requested,
         bool isWorkProfileOwner,

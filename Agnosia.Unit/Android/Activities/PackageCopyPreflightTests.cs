@@ -6,6 +6,21 @@ namespace Agnosia.Unit.Android.Activities;
 public sealed class PackageCopyPreflightTests
 {
     [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, false, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, true, false)]
+    [InlineData(false, false, false, false)]
+    [InlineData(null, false, false, false)]
+    [InlineData(true, null, false, false)]
+    [InlineData(true, false, null, false)]
+    public void Only_an_existing_visible_copy_without_pending_freeze_keeps_manual_visibility(
+        bool? installed, bool? hidden, bool? awaitingHide, bool expected)
+    {
+        Assert.Equal(expected, PackageCopyPreflight.WasManuallyVisible(installed, hidden, awaitingHide));
+    }
+
+    [Theory]
     [InlineData(true, true, true, 2L, 2L, true)]
     [InlineData(true, true, true, 2L, 3L, true)]
     [InlineData(true, true, true, 3L, 2L, false)]

@@ -1150,7 +1150,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         try
         {
             var snapshot = app.Snapshot;
-            var cloneResult = await _appCommandService.CloneAsync(snapshot);
+            var cloneResult = await _appCommandService.CloneForMoveAsync(snapshot);
             if (!cloneResult.Succeeded)
             {
                 StatusIsError = true;

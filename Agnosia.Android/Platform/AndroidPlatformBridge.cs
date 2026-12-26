@@ -201,7 +201,12 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
 
     public Task<OperationResult> CloneAsync(AppSnapshot app, CancellationToken cancellationToken = default)
     {
-        return _appCommandCoordinator.CloneAsync(app, cancellationToken);
+        return _appCommandCoordinator.CloneAsync(app, forMove: false, cancellationToken);
+    }
+
+    public Task<OperationResult> CloneForMoveAsync(AppSnapshot app, CancellationToken cancellationToken = default)
+    {
+        return _appCommandCoordinator.CloneAsync(app, forMove: true, cancellationToken);
     }
 
     public Task<OperationResult> VerifyWorkCopyAsync(
