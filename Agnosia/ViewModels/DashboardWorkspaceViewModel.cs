@@ -543,9 +543,9 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     partial void OnSelectedSectionChanged(DashboardSection value)
     {
+        _settingsSaveCoordinator.TryStartPendingCatalogRefresh();
         if (value == DashboardSection.Apps)
         {
-            _settingsSaveCoordinator.TryStartPendingCatalogRefresh();
             StartInventoryLoadIfNeeded();
             foreach (var app in _visibleApps) app.RefreshIconBindings();
             return;
@@ -625,7 +625,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             TimeSpan.FromMilliseconds(SettingsSaveDelayMs),
             () => !_isApplyingSnapshot && HasLoadedSnapshot,
             () => !IsBusy && !_isOperationInProgress && !IsDashboardRefreshing && HasLoadedSnapshot,
-            () => SelectedSection == DashboardSection.Apps,
+            () => SelectedSection,
             CaptureSettingsSnapshot,
             RefreshAsync,
             SetSettingsSaveStatus,
@@ -824,8 +824,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     private void OpenAppsSection()
     {
         if (!CanOpenAppsSection) return;
-        SelectedSection = DashboardSection.Apps;
-        _settingsSaveCoordinator.TryStartPendingCatalogRefresh();
+        if (IsAppsSectionSelected) _settingsSaveCoordinator.TryStartPendingCatalogRefresh();
+        else SelectedSection = DashboardSection.Apps;
     }
 
     [RelayCommand]
@@ -1780,6 +1780,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         _busyScopeCount--;
         if (_busyScopeCount == 0) IsBusy = false;
         TryStartPendingWorkAppRefresh();
+        _settingsSaveCoordinator.TryStartPendingCatalogRefresh();
     }
 
     private static async ValueTask InvokeOnAvaloniaUiThreadAsync(
@@ -1814,6 +1815,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         StartOfflineProvisioningCommand.NotifyCanExecuteChanged();
         StartDirectProvisioningCommand.NotifyCanExecuteChanged();
         TryStartPendingWorkAppRefresh();
+        _settingsSaveCoordinator.TryStartPendingCatalogRefresh();
     }
 
     private void NotifyOperationStatusChanged()

@@ -11,7 +11,7 @@ internal sealed class DashboardSettingsSaveCoordinator
     private readonly DebouncedAsyncAction _saveDebouncer;
     private readonly Func<bool> _canQueue;
     private readonly Func<bool> _canProcess;
-    private readonly Func<bool> _isAppsSectionSelected;
+    private readonly Func<DashboardSection> _getSelectedSection;
     private readonly Func<AppSettingsSnapshot> _captureSettings;
     private readonly Func<Task> _refreshAsync;
     private readonly Action<bool, string?> _setStatus;
@@ -29,7 +29,7 @@ internal sealed class DashboardSettingsSaveCoordinator
         TimeSpan saveDelay,
         Func<bool> canQueue,
         Func<bool> canProcess,
-        Func<bool> isAppsSectionSelected,
+        Func<DashboardSection> getSelectedSection,
         Func<AppSettingsSnapshot> captureSettings,
         Func<Task> refreshAsync,
         Action<bool, string?> setStatus,
@@ -40,7 +40,7 @@ internal sealed class DashboardSettingsSaveCoordinator
         _settingsService = settingsService ?? throw new ArgumentNullException(nameof(settingsService));
         _canQueue = canQueue ?? throw new ArgumentNullException(nameof(canQueue));
         _canProcess = canProcess ?? throw new ArgumentNullException(nameof(canProcess));
-        _isAppsSectionSelected = isAppsSectionSelected ?? throw new ArgumentNullException(nameof(isAppsSectionSelected));
+        _getSelectedSection = getSelectedSection ?? throw new ArgumentNullException(nameof(getSelectedSection));
         _captureSettings = captureSettings ?? throw new ArgumentNullException(nameof(captureSettings));
         _refreshAsync = refreshAsync ?? throw new ArgumentNullException(nameof(refreshAsync));
         _setStatus = setStatus ?? throw new ArgumentNullException(nameof(setStatus));
@@ -79,7 +79,8 @@ internal sealed class DashboardSettingsSaveCoordinator
     public void TryStartPendingCatalogRefresh()
     {
         if (!_hasPendingCatalogReload
-            || !_isAppsSectionSelected()
+            || _hasPendingSave
+            || _getSelectedSection() is not (DashboardSection.Apps or DashboardSection.Overview)
             || _isProcessing
             || !_canProcess())
             return;

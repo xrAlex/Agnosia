@@ -50,15 +50,16 @@ public sealed class DashboardSettingsSaveCoordinatorTests
         Assert.Contains((false, null), statuses);
     }
 
-    // Проверяет refresh каталога после успешного изменения ShowAllApps в разделе приложений.
-    [Fact]
-    public async Task Successful_save_refreshes_catalog_when_show_all_apps_changed_and_apps_section_is_selected()
+    [Theory]
+    [InlineData(DashboardSection.Apps)]
+    [InlineData(DashboardSection.Overview)]
+    public async Task Successful_save_refreshes_catalog_when_visible(DashboardSection section)
     {
         var services = new TestPlatformServices();
         var refreshCount = 0;
         var coordinator = CreateCoordinator(
             services,
-            isAppsSectionSelected: () => true,
+            getSelectedSection: () => section,
             captureSettings: () => AppSettingsSnapshot.Default with { ShowAllApps = true },
             refreshAsync: () =>
             {
@@ -72,19 +73,20 @@ public sealed class DashboardSettingsSaveCoordinatorTests
 
         await AsyncAssert.EventuallyAsync(
             () => refreshCount == 1,
-            "Catalog should refresh after a successful ShowAllApps change while apps section is selected.");
+            "A visible catalog or summary should refresh when the filter is saved.");
     }
 
-    // Проверяет отложенный refresh каталога до открытия раздела приложений.
-    [Fact]
-    public async Task Successful_save_defers_catalog_refresh_until_apps_section_is_selected()
+    [Theory]
+    [InlineData(DashboardSection.Apps)]
+    [InlineData(DashboardSection.Overview)]
+    public async Task Successful_save_defers_reload_until_the_catalog_or_summary_is_visible(DashboardSection destination)
     {
         var services = new TestPlatformServices();
-        var appsSectionSelected = false;
+        var selectedSection = DashboardSection.Settings;
         var refreshCount = 0;
         var coordinator = CreateCoordinator(
             services,
-            isAppsSectionSelected: () => appsSectionSelected,
+            getSelectedSection: () => selectedSection,
             captureSettings: () => AppSettingsSnapshot.Default with { ShowAllApps = true },
             refreshAsync: () =>
             {
@@ -101,10 +103,74 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             "Queued settings should be saved before catalog refresh is considered.");
         Assert.Equal(0, refreshCount);
 
-        appsSectionSelected = true;
+        selectedSection = DashboardSection.Modules;
+        coordinator.TryStartPendingCatalogRefresh();
+        Assert.Equal(0, refreshCount);
+        selectedSection = destination;
         coordinator.TryStartPendingCatalogRefresh();
 
         Assert.Equal(1, refreshCount);
+    }
+
+    [Fact]
+    public void Deferred_refresh_runs_when_the_overview_becomes_idle()
+    {
+        var services = new TestPlatformServices();
+        var section = DashboardSection.Settings;
+        var busy = false;
+        var refreshCount = 0;
+        var coordinator = CreateCoordinator(
+            services,
+            canProcess: () => !busy,
+            getSelectedSection: () => section,
+            captureSettings: () => AppSettingsSnapshot.Default with { ShowAllApps = true },
+            refreshAsync: () =>
+            {
+                refreshCount++;
+                return Task.CompletedTask;
+            });
+        coordinator.Queue();
+        coordinator.TryStartQueued();
+
+        busy = true;
+        section = DashboardSection.Overview;
+        coordinator.TryStartPendingCatalogRefresh();
+        Assert.Equal(0, refreshCount);
+        busy = false;
+        coordinator.TryStartPendingCatalogRefresh();
+        Assert.Equal(1, refreshCount);
+    }
+
+    [Fact]
+    public void Opening_overview_waits_for_the_latest_filter_edit_before_reloading()
+    {
+        var services = new TestPlatformServices();
+        var section = DashboardSection.Settings;
+        var settings = AppSettingsSnapshot.Default with { ShowAllApps = true };
+        var refreshCount = 0;
+        var coordinator = CreateCoordinator(
+            services,
+            getSelectedSection: () => section,
+            captureSettings: () => settings,
+            refreshAsync: () =>
+            {
+                refreshCount++;
+                return Task.CompletedTask;
+            });
+        coordinator.SetLoadedShowAllApps(false);
+        coordinator.Queue();
+        coordinator.TryStartQueued();
+
+        settings = settings with { ShowAllApps = false };
+        coordinator.Queue();
+        section = DashboardSection.Overview;
+        coordinator.TryStartPendingCatalogRefresh();
+        Assert.Equal(0, refreshCount);
+        coordinator.TryStartQueued();
+
+        Assert.Equal(2, services.SavedSettings.Count);
+        Assert.False(services.SavedSettings.Last().ShowAllApps);
+        Assert.Equal(0, refreshCount);
     }
 
     // Проверяет ошибочный результат сохранения и отсутствие refresh каталога.
@@ -119,7 +185,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
         var refreshCount = 0;
         var coordinator = CreateCoordinator(
             services,
-            isAppsSectionSelected: () => true,
+            getSelectedSection: () => DashboardSection.Apps,
             captureSettings: () => AppSettingsSnapshot.Default with { ShowAllApps = true },
             refreshAsync: () =>
             {
@@ -249,7 +315,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
         TestPlatformServices settingsService,
         Func<bool>? canQueue = null,
         Func<bool>? canProcess = null,
-        Func<bool>? isAppsSectionSelected = null,
+        Func<DashboardSection>? getSelectedSection = null,
         Func<AppSettingsSnapshot>? captureSettings = null,
         Func<Task>? refreshAsync = null,
         Action<(bool IsError, string? Message)>? setStatus = null,
@@ -260,7 +326,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             TimeSpan.FromDays(1),
             canQueue ?? (() => true),
             canProcess ?? (() => true),
-            isAppsSectionSelected ?? (() => false),
+            getSelectedSection ?? (() => DashboardSection.Settings),
             captureSettings ?? (() => AppSettingsSnapshot.Default),
             refreshAsync ?? (() => Task.CompletedTask),
             (isError, message) => setStatus?.Invoke((isError, message)),
