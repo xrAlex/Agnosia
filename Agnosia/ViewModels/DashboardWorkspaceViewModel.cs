@@ -41,7 +41,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     private readonly DebouncedAsyncAction _searchRefreshDebouncer;
     private readonly DashboardSettingsSaveCoordinator _settingsSaveCoordinator;
     private readonly CoalescingRefreshWorker _dashboardRefreshWorker = new();
-    private bool _dashboardRefreshFailed;
+    private bool _preservePermissionErrorOnResume;
     private bool _permissionResumePending;
     private readonly SemaphoreSlim _iconLoadGate = new(1, 1);
     private readonly Lock _iconBatchProcessorSync = new();
@@ -655,7 +655,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     {
         if (IsAppControlWindowOpen && SelectedApp is { IsPermissionDetailsExpanded: true } app)
             _ = app.Permissions.RefreshCommand.ExecuteAsync(null);
-        var handledPermissionResume = false;
         var pendingResumePermissionKind = _pendingResumePermissionKind;
         if (pendingResumePermissionKind is not null)
         {
@@ -665,12 +664,18 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 return;
             }
 
-            handledPermissionResume = true;
             _pendingResumePermissionKind = null;
             _ = RefreshPermissionsAfterResumeAsync(pendingResumePermissionKind.Value);
+            return;
         }
 
-        if (handledPermissionResume || (StatusIsError && !_dashboardRefreshFailed)) return;
+        // Only the return from a failed permission request should keep that error in place.
+        if (_preservePermissionErrorOnResume)
+        {
+            _preservePermissionErrorOnResume = false;
+            if (StatusIsError && (IsPermissionsWindowOpen || IsOnboardingPermissionsStep || IsModuleDetailsOpen))
+                return;
+        }
 
         _ = RefreshDashboardAfterResumeAsync();
     }
@@ -702,12 +707,13 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         if (!_initialized || IsBusy || _isOperationInProgress) return;
 
         var now = DateTimeOffset.UtcNow;
-        if (_lastResumeRefreshAt is not null
+        var retryFailedLoad = LastInventoryLoadSucceeded == false;
+        if (!retryFailedLoad && !StatusIsError && _lastResumeRefreshAt is not null
             && now - _lastResumeRefreshAt.Value < ResumeRefreshMinimumInterval)
             return;
 
         _lastResumeRefreshAt = now;
-        await RefreshDashboardAsync(false);
+        await RefreshDashboardAsync(false, stateChanged: retryFailedLoad);
     }
 
     [RelayCommand]
@@ -734,6 +740,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         await InvokeOnUiThreadActionAsync(() =>
         {
             IsDashboardRefreshing = true;
+            _preservePermissionErrorOnResume = false;
             CancelInventoryLoad(true);
             LastInventoryLoadSucceeded = null;
             StatusIsError = false;
@@ -756,7 +763,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 if (permissionSnapshots is not null) ApplyPermissionSnapshots(permissionSnapshots);
 
                 HasLoadedSnapshot = true;
-                _dashboardRefreshFailed = false;
                 StatusMessage = !string.IsNullOrWhiteSpace(profileSnapshot.StatusMessage)
                     ? profileSnapshot.StatusMessage
                     : IsSupported
@@ -785,7 +791,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 HasLoadedInventory = true;
                 LastInventoryLoadSucceeded = false;
                 StatusIsError = true;
-                _dashboardRefreshFailed = true;
                 StatusMessage = ResolveExceptionMessage(ex, "UpdateState");
                 IsInventoryLoading = false;
             }, DispatcherPriority.Background).ConfigureAwait(false);
@@ -1308,7 +1313,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         {
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "ModuleUpdateFailed");
-            _dashboardRefreshFailed = true;
         }
         finally
         {
@@ -1364,6 +1368,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 if (!await ReloadPermissionsAsync()) return;
                 await ReloadModulesAsync();
                 await CompleteOnboardingIfReadyAsync();
+                _preservePermissionErrorOnResume = refreshOnResume && !result.Succeeded;
             }
 
             if (kind == PermissionKind.WorkProfile) StartOnboardingMonitorIfNeeded();
@@ -1372,6 +1377,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         {
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "PermissionRequestFailed");
+            _preservePermissionErrorOnResume = _pendingResumePermissionKind is not null;
             _pendingResumePermissionKind = null;
         }
         finally
@@ -1401,7 +1407,11 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         {
             _pendingResumePermissionKind = permission;
             var result = await _permissionService.OpenAppDetailsSettingsAsync(profile);
-            if (!result.Succeeded) _pendingResumePermissionKind = null;
+            if (!result.Succeeded)
+            {
+                _pendingResumePermissionKind = null;
+                _preservePermissionErrorOnResume = true;
+            }
             StatusIsError = !result.Succeeded;
             StatusMessage = string.IsNullOrWhiteSpace(result.Message)
                 ? "AppDetailsSettingsOpened"
@@ -1412,6 +1422,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "AppDetailsSettingsFailed");
             _pendingResumePermissionKind = null;
+            _preservePermissionErrorOnResume = true;
         }
         finally
         {
@@ -1781,6 +1792,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     {
         if (IsBusy || _isOperationInProgress) return false;
 
+        _preservePermissionErrorOnResume = false;
         _isOperationInProgress = true;
         OnPropertyChanged(nameof(CanStartProvisioning));
         NotifyOperationStatusChanged();
@@ -1939,7 +1951,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _dashboardRefreshFailed = true;
             await ReportErrorOnUiThreadAsync(ex, "PermissionRequestFailed");
         }
     }
@@ -1948,7 +1959,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     {
         await InvokeOnUiThreadActionAsync(() =>
         {
-            if (fallbackMessage == "UpdateState") _dashboardRefreshFailed = true;
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(exception, fallbackMessage);
         }, DispatcherPriority.Background);

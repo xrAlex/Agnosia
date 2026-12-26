@@ -234,6 +234,85 @@ public sealed class DashboardWorkspaceRecoveryTests
     }
 
     [Fact]
+    public async Task Resume_refreshes_inventory_after_failed_launch_and_keeps_the_card_error()
+    {
+        var app = TestSnapshots.App(ProfileKind.Personal, "test.app", "Before");
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            AppInventory = new DashboardAppInventorySnapshot([app], []),
+            LaunchHandler = (_, _) => Task.FromResult(OperationResult.Failure("LaunchFailed"))
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        await AsyncAssert.EventuallyAsync(() => viewModel.VisibleApps.Count == 1, "Initial inventory should load.");
+        var card = Assert.Single(viewModel.VisibleApps);
+        card.OpenControlsCommand.Execute(null);
+        await card.LaunchCommand.ExecuteAsync(null);
+        Assert.True(viewModel.StatusIsError);
+        services.AppInventory = new DashboardAppInventorySnapshot([app with { Label = "After" }], []);
+
+        viewModel.HandlePrimaryActivityResumed();
+
+        await AsyncAssert.EventuallyAsync(() => card.Label == "After", "A failed launch must not block resume.");
+        Assert.Same(card, Assert.Single(viewModel.VisibleApps));
+        Assert.Equal("LaunchFailed", card.OperationFeedback);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Resume_retries_failed_inventory_load(bool failOnResume)
+    {
+        var services = new TestPlatformServices { DashboardProfile = TestSnapshots.Dashboard() };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        if (failOnResume) await viewModel.EnsureInitializedAsync();
+        services.LoadAppInventoryHandler = (_, _) => throw new InvalidOperationException();
+        if (failOnResume)
+            viewModel.HandlePrimaryActivityResumed();
+        else
+            await viewModel.EnsureInitializedAsync();
+        await AsyncAssert.EventuallyAsync(() => viewModel.StatusIsError && !viewModel.IsActivityIndicatorActive,
+            "Inventory load should fail.");
+        var attempts = services.AppInventoryLoadCount;
+        services.LoadAppInventoryHandler = null;
+        services.AppInventory = new DashboardAppInventorySnapshot(
+            [TestSnapshots.App(ProfileKind.Personal, "test.app", "Example")], []);
+
+        viewModel.HandlePrimaryActivityResumed();
+
+        await AsyncAssert.EventuallyAsync(
+            () => services.AppInventoryLoadCount == attempts + 1 && viewModel.VisibleApps.Count == 1,
+            "Returning to the app should retry the failed inventory load.");
+        Assert.False(viewModel.StatusIsError);
+    }
+
+    [Fact]
+    public async Task A_failed_permission_launch_only_suppresses_the_matching_resume()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            DefaultOperationResult = OperationResult.Failure("PermissionDenied")
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        viewModel.IsPermissionsWindowOpen = true;
+        var permission = TestWorkspaceFactory.CreatePermission(
+            viewModel, TestSnapshots.RequiredPermission(PermissionKind.UsageStats));
+        await permission.RequestCommand.ExecuteAsync(null);
+        var initialLoads = services.DashboardProfileLoadCount;
+
+        viewModel.HandlePrimaryActivityResumed();
+        Assert.Equal(initialLoads, services.DashboardProfileLoadCount);
+        Assert.Equal("PermissionDenied", viewModel.StatusMessage);
+        viewModel.HandlePrimaryActivityResumed();
+
+        await AsyncAssert.EventuallyAsync(() => services.DashboardProfileLoadCount > initialLoads,
+            "A failed permission request must not suppress all future refreshes.");
+    }
+
+    [Fact]
     public async Task Resume_recovers_after_failed_initial_refresh()
     {
         var services = new TestPlatformServices
