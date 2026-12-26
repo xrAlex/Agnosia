@@ -128,7 +128,7 @@ internal sealed class DashboardSettingsSaveCoordinator
 
                 try
                 {
-                    var result = await _settingsService.SaveDashboardSettingsAsync(settings);
+                    var (savedLocally, result) = await _settingsService.SaveDashboardSettingsAsync(settings);
                     _setStatus(
                         !result.Succeeded,
                         result.Succeeded
@@ -137,7 +137,7 @@ internal sealed class DashboardSettingsSaveCoordinator
                                 ? "SettingsApplyFailed"
                                 : result.Message);
 
-                    if (result.Succeeded)
+                    if (savedLocally)
                     {
                         _lastSavedFilter = (saveVersion, settings.ShowAllApps);
                         _hasPendingCatalogReload = settings.ShowAllApps != _loadedShowAllApps;

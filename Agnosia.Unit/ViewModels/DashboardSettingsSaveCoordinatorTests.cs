@@ -142,6 +142,36 @@ public sealed class DashboardSettingsSaveCoordinatorTests
     }
 
     [Fact]
+    public void Pending_work_sync_does_not_block_a_locally_saved_catalog_filter()
+    {
+        var services = new TestPlatformServices { SettingsSyncResult = OperationResult.Failure("Sync pending") };
+        var statuses = new List<(bool IsError, string? Message)>();
+        var refreshCount = 0;
+        var section = DashboardSection.Settings;
+        var coordinator = CreateCoordinator(services,
+            getSelectedSection: () => section,
+            captureSettings: () => AppSettingsSnapshot.Default with { ShowAllApps = true },
+            refreshAsync: () =>
+            {
+                refreshCount++;
+                return Task.CompletedTask;
+            },
+            setStatus: statuses.Add);
+        coordinator.SetLoadedShowAllApps(false);
+        var startedReadingAt = coordinator.CompletedVersion;
+        coordinator.Queue(nameof(AppSettingsSnapshot.ShowAllApps));
+        coordinator.TryStartQueued();
+
+        Assert.Equal((true, "Sync pending"), statuses[^1]);
+        Assert.Equal(0, refreshCount);
+        Assert.True(coordinator.ResolveCatalogFilter(false, startedReadingAt));
+        section = DashboardSection.Apps;
+        coordinator.TryStartPendingCatalogRefresh();
+        coordinator.TryStartPendingCatalogRefresh();
+        Assert.Equal(1, refreshCount);
+    }
+
+    [Fact]
     public async Task A_newer_rejected_save_does_not_discard_an_already_saved_filter_change()
     {
         var first = new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);

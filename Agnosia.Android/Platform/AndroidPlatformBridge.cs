@@ -267,10 +267,13 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         return _settingsCoordinator.SaveSettingsAsync(settings, includeModuleSettings: true, cancellationToken);
     }
 
-    public Task<OperationResult> SaveDashboardSettingsAsync(AppSettingsSnapshot settings,
-        CancellationToken cancellationToken = default)
+    public async Task<(bool SavedLocally, OperationResult Result)> SaveDashboardSettingsAsync(
+        AppSettingsSnapshot settings, CancellationToken cancellationToken = default)
     {
-        return _settingsCoordinator.SaveSettingsAsync(settings, includeModuleSettings: false, cancellationToken);
+        // The local store throws on write failure. The returned result describes work profile sync.
+        var result = await _settingsCoordinator.SaveSettingsAsync(settings, includeModuleSettings: false, cancellationToken)
+            .ConfigureAwait(false);
+        return (true, result);
     }
 
     public Task<OperationResult> OpenDocumentsUiAsync(CancellationToken cancellationToken = default)

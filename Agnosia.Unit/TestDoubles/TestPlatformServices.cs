@@ -132,6 +132,8 @@ public sealed class TestPlatformServices :
     public List<AppSettingsSnapshot> SavedSettings { get; } = [];
 
     public Func<AppSettingsSnapshot, CancellationToken, Task<OperationResult>>? SaveSettingsHandler { get; set; }
+
+    public OperationResult? SettingsSyncResult { get; set; }
     public int OpenDocumentsUiRequests { get; private set; }
     public int ModuleLoadCount { get; private set; }
     public Func<CancellationToken, Task<IReadOnlyList<AgnosiaModuleSnapshot>>>? LoadModulesHandler { get; set; }
@@ -360,6 +362,13 @@ public sealed class TestPlatformServices :
         return SaveSettingsHandler is null
             ? Task.FromResult(DefaultOperationResult)
             : SaveSettingsHandler(settings, cancellationToken);
+    }
+
+    public async Task<(bool SavedLocally, OperationResult Result)> SaveDashboardSettingsAsync(
+        AppSettingsSnapshot settings, CancellationToken cancellationToken = default)
+    {
+        var local = await SaveSettingsAsync(settings, cancellationToken);
+        return (local.Succeeded, local.Succeeded ? SettingsSyncResult ?? local : local);
     }
 
     public List<CommandTransportPreference> SelectedTransportPreferences { get; } = [];
