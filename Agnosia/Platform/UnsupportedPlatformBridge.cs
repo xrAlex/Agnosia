@@ -220,6 +220,9 @@ public sealed class UnsupportedPlatformBridge : IPlatformBridge
         return UnsupportedModulesTask;
     }
 
+    public Task<OperationResult> SetVpnAutoRestoreEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+        => AndroidOnlyFailureTask;
+
     public Task<OperationResult> SetModuleEnabledAsync(
         AgnosiaModuleKind module,
         bool enabled,

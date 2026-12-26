@@ -60,6 +60,12 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
 
     public bool HasMissingRequirements => _requirements.Any(requirement => !requirement.IsSatisfied);
 
+    public bool EnableVpnAfterWorkFreeze => _owner.EnableVpnAfterWorkFreeze;
+
+    [RelayCommand]
+    private Task ToggleVpnAutoRestoreAsync() =>
+        IsVpnGuard ? _owner.SetVpnAutoRestoreAsync(this, !EnableVpnAfterWorkFreeze) : Task.CompletedTask;
+
     public IReadOnlyList<VpnAutomationClientOptionViewModel> VpnAfterFreezeClientOptions =>
         _owner.VpnAfterFreezeClientOptions;
 
@@ -100,6 +106,7 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
     {
         if (!IsVpnGuard) return;
 
+        OnPropertyChanged(nameof(EnableVpnAfterWorkFreeze));
         OnPropertyChanged(nameof(IsToggleOnlyVpnAfterFreezeWarningVisible));
         OnPropertyChanged(nameof(IsTunguskaAutomationTokenVisible));
         OnPropertyChanged(nameof(TunguskaAutomationToken));

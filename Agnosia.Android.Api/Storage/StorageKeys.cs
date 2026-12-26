@@ -17,6 +17,7 @@ public static class StorageKeys
     public const string LockdownBlockedPackages = "lockdown_blocked_packages";
     public const string RiskEngineEnabled = "risk_engine_enabled";
     public const string EnableVpnAfterWorkFreeze = "enable_vpn_after_work_freeze";
+    public const string VpnAutoRestoreEnabled = "vpn_auto_restore_enabled";
     public const string VpnAfterWorkFreezeClient = "vpn_after_work_freeze_client";
     public const string TunguskaAutomationToken = "tunguska_automation_token";
     public const string LoggingEnabled = "logging_enabled";

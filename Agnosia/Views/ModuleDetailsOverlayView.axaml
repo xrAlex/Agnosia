@@ -103,11 +103,27 @@
                                             <TextBlock Classes="group-title"
                                                        Text="Настройки VPN Guard" />
 
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                <TextBlock Classes="app-dialog-setting-title"
+                                                           VerticalAlignment="Center"
+                                                           TextWrapping="Wrap"
+                                                           Text="Восстанавливать VPN после заморозки" />
+                                                <ToggleSwitch Grid.Column="1"
+                                                              AutomationProperties.Name="Восстанавливать VPN после заморозки"
+                                                              IsChecked="{Binding EnableVpnAfterWorkFreeze, Mode=OneWay}"
+                                                              Command="{Binding ToggleVpnAutoRestoreCommand}" />
+                                            </Grid>
+                                            <TextBlock Classes="page-caption"
+                                                       IsVisible="{Binding !EnableVpnAfterWorkFreeze}"
+                                                       Text="VPN Guard отключит активный VPN перед запуском приложения. Затем вам нужно будет включить VPN вручную." />
+
                                             <controls:SectionHeader Icon="{StaticResource IconVpnOffGeometry}"
+                                                                    IsVisible="{Binding EnableVpnAfterWorkFreeze}"
                                                                     Title="VPN-клиент"
                                                                     Description="Команда запуска отправится выбранному клиенту" />
 
                                             <ItemsControl ItemsSource="{Binding VpnAfterFreezeClientOptions}"
+                                                          IsVisible="{Binding EnableVpnAfterWorkFreeze}"
                                                           HorizontalAlignment="Stretch">
                                                 <ItemsControl.ItemsPanel>
                                                     <ItemsPanelTemplate>

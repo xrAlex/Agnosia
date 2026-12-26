@@ -6,7 +6,7 @@ public sealed record AppSettingsSnapshot(
     bool CrossProfileFileShuttleEnabled,
     bool LoggingEnabled,
     AppThemeKind Theme = AppThemeKind.Dark,
-    bool EnableVpnAfterWorkFreeze = false,
+    bool EnableVpnAfterWorkFreeze = true,
     VpnAutomationClientKind VpnAfterWorkFreezeClient = VpnAutomationClientKind.FlClash,
     string TunguskaAutomationToken = "",
     CommandTransportPreference CommandTransport = CommandTransportPreference.Auto)

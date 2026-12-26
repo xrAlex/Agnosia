@@ -1,4 +1,5 @@
 using Agnosia.Models;
+using Agnosia.Android.Api.Permissions;
 using Agnosia.Android.Api.Vpn;
 using Agnosia.Android.Storage;
 using Android.Content;
@@ -119,8 +120,11 @@ public static class AndroidVpnAutomationApi
     public static OperationResult CheckRestoreBeforeTakeover(Context context)
     {
         var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
-        if (!storage.GetBoolean(StorageKeys.DisableVpnBeforeWorkLaunch) || !PersonalVpnPresence.IsActive(context))
+        if (!storage.GetBoolean(StorageKeys.DisableVpnBeforeWorkLaunch) || !storage.VpnAutoRestoreEnabled
+            || !PersonalVpnPresence.IsActive(context))
             return OperationResult.Success(string.Empty);
+        if (!AndroidPermissionApi.HasOverlayPermission(context))
+            return OperationResult.Failure("Для восстановления VPN разрешите показ поверх окон в настройках VPN Guard.");
         var definition = ResolveInstalledPackage(context, ResolveClient(AndroidSettingsStore.LoadVpnAfterWorkFreezeClient(storage)));
         if (!CanStartClient(context, definition))
         {
@@ -169,7 +173,9 @@ public static class AndroidVpnAutomationApi
     {
         AgnosiaRuntime.Initialize(context);
         var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
-        if (requireEnableAfterFreeze && !storage.GetBoolean(StorageKeys.EnableVpnAfterWorkFreeze))
+        bool CanRestore() => storage.VpnAutoRestoreEnabled &&
+            (!requireEnableAfterFreeze || storage.GetBoolean(StorageKeys.DisableVpnBeforeWorkLaunch));
+        if (!CanRestore())
         {
             Log.Debug(LogTag, $"Enable-after-freeze is disabled. trigger={trigger}.");
             return OperationResult.Success(string.Empty);
@@ -187,11 +193,18 @@ public static class AndroidVpnAutomationApi
 
         try
         {
-            var sent = StartClient(context, definition, storage);
-            if (!sent.Succeeded) return sent;
+            // Serialize just the dispatch with preference writes. Waiting for the VPN must not block opt-out.
+            OperationResult? sent = null;
+            ServiceRegistry.GetRequiredService<SettingsManager>().PersistSnapshot(() =>
+            {
+                if (CanRestore()) sent = StartClient(context, definition, storage);
+            });
+            if (sent is null) return OperationResult.Success(string.Empty);
+            if (!sent.Value.Succeeded) return sent.Value;
             var timer = System.Diagnostics.Stopwatch.StartNew();
             while (timer.Elapsed < TimeSpan.FromSeconds(10))
             {
+                if (!CanRestore()) return OperationResult.Success(string.Empty);
                 if (PersonalVpnPresence.IsActive(context))
                 {
                     Log.Info(LogTag, $"External VPN detected after restore command. client={definition.DisplayName}, trigger={trigger}.");

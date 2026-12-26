@@ -695,6 +695,25 @@ public sealed class VpnRestoreOwnershipCoordinatorTests
         Assert.True(recovery.RestoreSucceeded);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Opt_out_discards_owned_launch_and_retry_even_after_reenable_and_restart(bool ready, bool forced)
+    {
+        var state = OwnedBy("launch", "target") with { RestoreReady = ready, ForceRestore = forced };
+        var storage = new InMemoryOwnershipStorage(state) { LegacyFlag = true };
+        var token = TestContext.Current.CancellationToken;
+        await storage.CreateCoordinator(() => "old").ClearAsync(token);
+        var restarted = storage.CreateCoordinator(() => "new");
+        Task<OperationResult> Forbidden() => throw new InvalidOperationException("Canceled restore");
+        Assert.False((await restarted.AcceptCompletionAsync("target", "launch", token)).OwnerMatched);
+        Assert.False((await restarted.RecoverAsync(Forbidden, token, state.ActiveOwner)).RestoreSucceeded);
+        Assert.False((await restarted.RecoverAfterDeviceRestartAsync(state.ActiveOwner, Forbidden, token)).RestoreSucceeded);
+        Assert.False(storage.LegacyFlag);
+        Assert.Equal(VpnRestoreOwnershipState.Empty, storage.State);
+    }
+
     private static VpnRestoreOwnershipState OwnedBy(string launchId, string packageName)
     {
         var owner = new VpnRestoreOwner(launchId, packageName);

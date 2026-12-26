@@ -140,6 +140,16 @@ internal sealed partial class AndroidModuleCoordinator(
             isSettingEnabled || !missingActivationRequirements);
     }
 
+    public async Task<OperationResult> SetVpnAutoRestoreEnabledAsync(bool enabled, CancellationToken cancellationToken)
+    {
+        var activity = commandRunner.CurrentActivity;
+        AgnosiaRuntime.Initialize(activity);
+        await AndroidSettingsStore.SaveVpnAutoRestoreAsync(activity, enabled, cancellationToken).ConfigureAwait(false);
+        return OperationResult.Success(enabled
+            ? "Автоматическое восстановление VPN включено."
+            : "Включайте VPN вручную после заморозки.");
+    }
+
     private async Task<OperationResult> SetVpnGuardEnabledAsync(
         bool enabled,
         CancellationToken cancellationToken)
@@ -166,14 +176,16 @@ internal sealed partial class AndroidModuleCoordinator(
             storage,
             new Dictionary<string, bool>
             {
-                [StorageKeys.DisableVpnBeforeWorkLaunch] = enabled,
-                [StorageKeys.EnableVpnAfterWorkFreeze] = enabled
+                [StorageKeys.DisableVpnBeforeWorkLaunch] = enabled
             },
             StorageKeys.DisableVpnBeforeWorkLaunch,
             enabled,
             cancellationToken).ConfigureAwait(false);
         if (!enabled)
-            await vpnRestoreOwnershipCoordinator.ClearAsync(cancellationToken).ConfigureAwait(false);
+        {
+            await vpnRestoreOwnershipCoordinator.ClearAsync().ConfigureAwait(false);
+            WorkAppFrozenHandler.HideOverlay(activity, LogTag);
+        }
 
         var syncResult = await TrySyncBooleanSettingAsync(
                 settingsManager,
@@ -187,28 +199,21 @@ internal sealed partial class AndroidModuleCoordinator(
         IReadOnlyList<PermissionSnapshot> permissions)
     {
         var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
-        var disableBeforeLaunchEnabled = storage.GetBoolean(StorageKeys.DisableVpnBeforeWorkLaunch);
-        var enableAfterFreezeEnabled = storage.GetBoolean(StorageKeys.EnableVpnAfterWorkFreeze);
+        var enabled = storage.GetBoolean(StorageKeys.DisableVpnBeforeWorkLaunch);
         var activationRequirements = GetVpnGuardActivationRequirements(permissions);
         var workProfileAvailable = activationRequirements
             .First(requirement => requirement.PermissionKind == PermissionKind.WorkProfile)
             .IsSatisfied;
         var missingActivationRequirements = activationRequirements.Any(requirement => !requirement.IsSatisfied);
-        var isFullyEnabled = disableBeforeLaunchEnabled && enableAfterFreezeEnabled;
-        var hasPartialSettings = disableBeforeLaunchEnabled || enableAfterFreezeEnabled;
-        var state = ResolveVpnGuardState(
-            isFullyEnabled,
-            hasPartialSettings,
-            workProfileAvailable,
-            missingActivationRequirements);
+        var state = ResolveVpnGuardState(enabled, workProfileAvailable, missingActivationRequirements);
 
         return AgnosiaModuleSnapshot.Create(
             AgnosiaModuleCatalog.VpnGuard,
-            isFullyEnabled,
+            enabled,
             state,
             activationRequirements,
             GetVpnGuardStatusText(state),
-            isFullyEnabled || !missingActivationRequirements);
+            enabled || !missingActivationRequirements);
     }
 
     private async Task<OperationResult> SetLockdownEnabledAsync(

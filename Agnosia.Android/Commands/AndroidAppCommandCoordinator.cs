@@ -453,7 +453,7 @@ internal sealed partial class AndroidAppCommandCoordinator(
             return WorkLaunchVpnTakeoverResult.NotRequired(OperationResult.Success(string.Empty));
         }
 
-        scope.MarkRestoreRequired();
+        if (storage.VpnAutoRestoreEnabled) scope.MarkRestoreRequired();
 
         Intent? prepareIntent;
         try
@@ -480,7 +480,7 @@ internal sealed partial class AndroidAppCommandCoordinator(
         activity = commandRunner.CurrentActivity;
         if (!await IsVpnActiveAsync(activity, cancellationToken).ConfigureAwait(false))
         {
-            commandRunner.ShowVpnGuardOverlay();
+            if (scope.AcquiredRestoreObligation) commandRunner.ShowVpnGuardOverlay();
             Log.Debug(LogTag, "Active VPN was cleared while preparing VPN control.");
             return WorkLaunchVpnTakeoverResult.Acquired(OperationResult.Success("VPN отключен."));
         }
@@ -502,7 +502,7 @@ internal sealed partial class AndroidAppCommandCoordinator(
                 OperationResult.Failure(
                     "VPN все еще активен в личном профиле. Сторонний клиент мог сразу подключиться снова."));
 
-        commandRunner.ShowVpnGuardOverlay();
+        if (scope.AcquiredRestoreObligation) commandRunner.ShowVpnGuardOverlay();
         return WorkLaunchVpnTakeoverResult.Acquired(OperationResult.Success("VPN отключен."));
     }
 

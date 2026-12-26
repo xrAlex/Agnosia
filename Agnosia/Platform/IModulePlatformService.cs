@@ -14,4 +14,6 @@ public interface IModulePlatformService
         AgnosiaModuleKind module,
         bool enabled,
         CancellationToken cancellationToken = default);
+
+    Task<OperationResult> SetVpnAutoRestoreEnabledAsync(bool enabled, CancellationToken cancellationToken = default);
 }

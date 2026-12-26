@@ -298,6 +298,9 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         return _moduleCoordinator.LoadModulesAsync(permissions, cancellationToken);
     }
 
+    public Task<OperationResult> SetVpnAutoRestoreEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+        => _moduleCoordinator.SetVpnAutoRestoreEnabledAsync(enabled, cancellationToken);
+
     public Task<OperationResult> SetModuleEnabledAsync(
         AgnosiaModuleKind module,
         bool enabled,

@@ -12,7 +12,12 @@ public sealed class LocalStorageManager
     {
         _preferences = context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)
                        ?? throw new InvalidOperationException("Failed to create shared preferences storage.");
+        if (_preferences.Contains(StorageKeys.EnableVpnAfterWorkFreeze)
+            && !_preferences.Contains(StorageKeys.VpnAutoRestoreEnabled))
+            SetBoolean(StorageKeys.VpnAutoRestoreEnabled, AndroidSettingsWrite.LegacyVpnAutoRestore(GetBoolean));
     }
+
+    public bool VpnAutoRestoreEnabled => GetBoolean(StorageKeys.VpnAutoRestoreEnabled, true);
 
     public void Remove(string key)
     {

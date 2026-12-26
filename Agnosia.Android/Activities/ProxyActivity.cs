@@ -474,7 +474,7 @@ public sealed class ProxyActivity : Activity
             return WorkLaunchVpnTakeoverResult.NotRequired(OperationResult.Success(string.Empty));
         }
 
-        scope.MarkRestoreRequired();
+        if (storage.VpnAutoRestoreEnabled) scope.MarkRestoreRequired();
         var prepareIntent = VpnService.Prepare(this);
         if (prepareIntent is not null)
         {
@@ -488,7 +488,7 @@ public sealed class ProxyActivity : Activity
 
         if (!PersonalVpnPresence.IsActive(this))
         {
-            OverlayVpnService.ShowOverlay(this);
+            if (scope.AcquiredRestoreObligation) OverlayVpnService.ShowOverlay(this);
             Log.Debug(LogTag, "Shortcut launch: active VPN was cleared while preparing VPN control.");
             return WorkLaunchVpnTakeoverResult.Acquired(OperationResult.Success("VPN отключен."));
         }
@@ -504,7 +504,7 @@ public sealed class ProxyActivity : Activity
                 OperationResult.Failure(
                     "VPN все еще активен в личном профиле. Сторонний клиент мог сразу подключиться снова."));
 
-        OverlayVpnService.ShowOverlay(this);
+        if (scope.AcquiredRestoreObligation) OverlayVpnService.ShowOverlay(this);
         return WorkLaunchVpnTakeoverResult.Acquired(OperationResult.Success("VPN отключен."));
     }
 

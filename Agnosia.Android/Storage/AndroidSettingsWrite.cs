@@ -5,6 +5,10 @@ namespace Agnosia.Android.Storage;
 
 internal static class AndroidSettingsWrite
 {
+    // Older releases switched both flags off with the module. That was not an opt-out.
+    internal static bool LegacyVpnAutoRestore(Func<string, bool, bool> read) =>
+        !read(StorageKeys.DisableVpnBeforeWorkLaunch, false) || read(StorageKeys.EnableVpnAfterWorkFreeze, true);
+
     internal static readonly IReadOnlyDictionary<string, bool> WorkProfileDefaults = new Dictionary<string, bool>
     {
         [StorageKeys.LoggingEnabled] = true,
@@ -53,7 +57,7 @@ internal static class AndroidSettingsWrite
         if (includeModuleSettings)
         {
             booleans[StorageKeys.DisableVpnBeforeWorkLaunch] = settings.DisableVpnBeforeWorkLaunch;
-            booleans[StorageKeys.EnableVpnAfterWorkFreeze] = settings.EnableVpnAfterWorkFreeze;
+            booleans[StorageKeys.VpnAutoRestoreEnabled] = settings.EnableVpnAfterWorkFreeze;
             booleans[StorageKeys.CrossProfileFileShuttleEnabled] = settings.CrossProfileFileShuttleEnabled;
             strings[PendingBooleanSettingsSync.Key(StorageKeys.DisableVpnBeforeWorkLaunch)] =
                 settings.DisableVpnBeforeWorkLaunch ? "true" : "false";

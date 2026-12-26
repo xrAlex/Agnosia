@@ -27,11 +27,12 @@ internal sealed partial class AndroidModuleCoordinator
     private static AgnosiaModuleRequirement[] GetVpnGuardActivationRequirements(
         IReadOnlyList<PermissionSnapshot> permissions)
     {
+        var restore = ServiceRegistry.GetRequiredService<LocalStorageManager>().VpnAutoRestoreEnabled;
         return
         [
             GetPermissionRequirement(permissions, PermissionKind.WorkProfile),
             GetPermissionRequirement(permissions, PermissionKind.VpnControl),
-            GetPermissionRequirement(permissions, PermissionKind.Overlay)
+            .. restore ? new[] { GetPermissionRequirement(permissions, PermissionKind.Overlay) } : []
         ];
     }
 
@@ -64,15 +65,13 @@ internal sealed partial class AndroidModuleCoordinator
     }
 
     private static AgnosiaModuleState ResolveVpnGuardState(
-        bool isFullyEnabled,
-        bool hasPartialSettings,
+        bool enabled,
         bool workProfileAvailable,
         bool missingActivationRequirements)
     {
-        if (!workProfileAvailable && (isFullyEnabled || hasPartialSettings)) return AgnosiaModuleState.Unavailable;
-        if (isFullyEnabled && missingActivationRequirements) return AgnosiaModuleState.PartiallyEnabled;
-        if (hasPartialSettings && !isFullyEnabled) return AgnosiaModuleState.PartiallyEnabled;
-        return isFullyEnabled ? AgnosiaModuleState.Enabled : AgnosiaModuleState.Disabled;
+        if (!enabled) return AgnosiaModuleState.Disabled;
+        if (!workProfileAvailable) return AgnosiaModuleState.Unavailable;
+        return missingActivationRequirements ? AgnosiaModuleState.PartiallyEnabled : AgnosiaModuleState.Enabled;
     }
 
     private static AgnosiaModuleState ResolveLockdownState(

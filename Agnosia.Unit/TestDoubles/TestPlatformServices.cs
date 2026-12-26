@@ -401,6 +401,18 @@ public sealed class TestPlatformServices :
         return LoadModulesHandler?.Invoke(cancellationToken) ?? Task.FromResult(Modules);
     }
 
+    public Func<bool, Task<OperationResult>>? SetVpnAutoRestoreHandler { get; set; }
+
+    public Task<OperationResult> SetVpnAutoRestoreEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+    {
+        if (SetVpnAutoRestoreHandler is not null) return SetVpnAutoRestoreHandler(enabled);
+        DashboardProfile = DashboardProfile with
+        {
+            Settings = DashboardProfile.Settings with { EnableVpnAfterWorkFreeze = enabled }
+        };
+        return Task.FromResult(DefaultOperationResult);
+    }
+
     public Task<OperationResult> SetModuleEnabledAsync(
         AgnosiaModuleKind module,
         bool enabled,

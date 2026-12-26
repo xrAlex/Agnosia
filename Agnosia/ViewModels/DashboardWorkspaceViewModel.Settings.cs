@@ -46,8 +46,7 @@ public partial class DashboardWorkspaceViewModel
     partial void OnCrossProfileFileShuttleEnabledChanged(bool value) =>
         _settingsSaveCoordinator.Queue(nameof(CrossProfileFileShuttleEnabled));
 
-    partial void OnEnableVpnAfterWorkFreezeChanged(bool value) =>
-        _settingsSaveCoordinator.Queue(nameof(EnableVpnAfterWorkFreeze));
+    partial void OnEnableVpnAfterWorkFreezeChanged(bool value) => SelectedModule?.NotifyVpnSettingsChanged();
 
     partial void OnVpnAfterWorkFreezeClientChanged(VpnAutomationClientKind value)
     {

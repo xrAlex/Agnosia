@@ -15,7 +15,7 @@ public static class AndroidSettingsStore
             storage.GetBoolean(StorageKeys.CrossProfileFileShuttleEnabled),
             storage.GetBoolean(StorageKeys.LoggingEnabled, true),
             LoadAppTheme(storage),
-            storage.GetBoolean(StorageKeys.EnableVpnAfterWorkFreeze),
+            storage.VpnAutoRestoreEnabled,
             LoadVpnAfterWorkFreezeClient(storage),
             storage.GetString(StorageKeys.TunguskaAutomationToken) ?? string.Empty,
             LoadCommandTransportPreference(storage));
@@ -42,13 +42,13 @@ public static class AndroidSettingsStore
                                  settings.CrossProfileFileShuttleEnabled;
         var vpnAfterFreezeClientChanged = LoadVpnAfterWorkFreezeClient(storage) != settings.VpnAfterWorkFreezeClient;
         var manager = ServiceRegistry.GetRequiredService<SettingsManager>();
-        await Task.Run(() => manager.PersistSnapshot(() =>
+        await PersistAsync(activity, storage, includeModuleSettings ? settings.EnableVpnAfterWorkFreeze : null, () =>
         {
             // Compare and queue under the same lock so an overlapping save cannot leave an older pending value.
             loggingChanged = storage.GetBoolean(StorageKeys.LoggingEnabled, true) != settings.LoggingEnabled;
             var (booleans, strings) = AndroidSettingsWrite.Create(settings, includeModuleSettings, loggingChanged);
             storage.SetValues(booleans, strings);
-        }), cancellationToken).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
 
         if (loggingChanged && !settings.LoggingEnabled) AndroidAppLogArchive.Clear(activity);
         if (fileShuttleChanged) AgnosiaUtilities.ApplyCrossProfileFileShuttleComponentState(activity);
@@ -57,6 +57,30 @@ public static class AndroidSettingsStore
             Log.Debug(LogTag, $"VPN after work freeze client changed: client={settings.VpnAfterWorkFreezeClient}.");
 
         return await manager.RetryPendingAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static Task SaveVpnAutoRestoreAsync(Activity activity, bool enabled, CancellationToken cancellationToken)
+    {
+        var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
+        return PersistAsync(activity, storage, enabled, () => storage.SetValues(
+            new Dictionary<string, bool> { [StorageKeys.VpnAutoRestoreEnabled] = enabled },
+            new Dictionary<string, string>()), cancellationToken);
+    }
+
+    private static async Task PersistAsync(Activity activity, LocalStorageManager storage,
+        bool? autoRestore, Action save, CancellationToken cancellationToken)
+    {
+        var manager = ServiceRegistry.GetRequiredService<SettingsManager>();
+        // A process death can interrupt cleanup after an opt-out. Never revive that launch on opt-in.
+        if (autoRestore == true && !storage.VpnAutoRestoreEnabled)
+            await ServiceRegistry.GetRequiredService<VpnRestoreOwnershipCoordinator>()
+                .ClearAsync(cancellationToken).ConfigureAwait(false);
+
+        await Task.Run(() => manager.PersistSnapshot(save), cancellationToken).ConfigureAwait(false);
+        if (autoRestore != false) return;
+
+        await ServiceRegistry.GetRequiredService<VpnRestoreOwnershipCoordinator>().ClearAsync().ConfigureAwait(false);
+        WorkAppFrozenHandler.HideOverlay(activity, LogTag);
     }
 
     public static AppThemeKind LoadAppTheme(LocalStorageManager storage)

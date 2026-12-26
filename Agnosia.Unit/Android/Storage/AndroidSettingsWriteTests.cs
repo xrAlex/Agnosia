@@ -25,6 +25,7 @@ public sealed class AndroidSettingsWriteTests
 
         Assert.DoesNotContain(StorageKeys.DisableVpnBeforeWorkLaunch, booleans.Keys);
         Assert.DoesNotContain(StorageKeys.EnableVpnAfterWorkFreeze, booleans.Keys);
+        Assert.DoesNotContain(StorageKeys.VpnAutoRestoreEnabled, booleans.Keys);
         Assert.DoesNotContain(StorageKeys.CrossProfileFileShuttleEnabled, booleans.Keys);
         Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.DisableVpnBeforeWorkLaunch), strings.Keys);
         Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.CrossProfileFileShuttleEnabled), strings.Keys);
@@ -88,10 +89,39 @@ public sealed class AndroidSettingsWriteTests
         var (booleans, strings) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: true, loggingChanged: false);
 
         Assert.True(booleans[StorageKeys.DisableVpnBeforeWorkLaunch]);
-        Assert.True(booleans[StorageKeys.EnableVpnAfterWorkFreeze]);
+        Assert.True(booleans[StorageKeys.VpnAutoRestoreEnabled]);
         Assert.True(booleans[StorageKeys.CrossProfileFileShuttleEnabled]);
         Assert.Equal("false", strings[PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)]);
         Assert.Equal("true", strings[PendingBooleanSettingsSync.Key(StorageKeys.DisableVpnBeforeWorkLaunch)]);
         Assert.Equal("true", strings[PendingBooleanSettingsSync.Key(StorageKeys.CrossProfileFileShuttleEnabled)]);
+    }
+
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, true)]
+    public void Migration_preserves_explicit_disconnect_only_but_not_the_old_module_off_state(
+        bool enabled, bool legacyRestore, bool expected)
+    {
+        Assert.Equal(expected, AndroidSettingsWrite.LegacyVpnAutoRestore((name, _) =>
+            name == StorageKeys.DisableVpnBeforeWorkLaunch ? enabled : legacyRestore));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Restore_preference_is_local_and_independent_of_the_module(bool moduleEnabled)
+    {
+        Assert.True(AppSettingsSnapshot.Default.EnableVpnAfterWorkFreeze);
+        var (values, pending) = AndroidSettingsWrite.Create(Settings with
+        {
+            DisableVpnBeforeWorkLaunch = moduleEnabled,
+            EnableVpnAfterWorkFreeze = false
+        }, includeModuleSettings: true, loggingChanged: false);
+
+        Assert.False(values[StorageKeys.VpnAutoRestoreEnabled]);
+        Assert.Equal(moduleEnabled, values[StorageKeys.DisableVpnBeforeWorkLaunch]);
+        Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.VpnAutoRestoreEnabled), pending.Keys);
     }
 }

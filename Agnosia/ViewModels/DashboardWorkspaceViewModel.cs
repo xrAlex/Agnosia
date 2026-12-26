@@ -235,7 +235,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToggleOnlyVpnAfterFreezeWarningVisible))]
     [NotifyPropertyChangedFor(nameof(IsTunguskaAutomationTokenVisible))]
-    public partial bool EnableVpnAfterWorkFreeze { get; set; }
+    public partial bool EnableVpnAfterWorkFreeze { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToggleOnlyVpnAfterFreezeWarningVisible))]
@@ -1343,7 +1343,19 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             "RuntimePermissionsRevoked");
     }
 
-    internal async Task SetModuleEnabledAsync(AgnosiaModuleViewModel module, bool enabled)
+    internal Task SetModuleEnabledAsync(AgnosiaModuleViewModel module, bool enabled) =>
+        UpdateModuleAsync(module, enabled, () => _moduleService.SetModuleEnabledAsync(module.Kind, enabled));
+
+    internal Task SetVpnAutoRestoreAsync(AgnosiaModuleViewModel module, bool enabled) =>
+        UpdateModuleAsync(module, enabled, async () =>
+        {
+            var result = await _moduleService.SetVpnAutoRestoreEnabledAsync(enabled);
+            // The preference is local. A paused or unreachable profile may prevent a dashboard refresh.
+            if (result.Succeeded) EnableVpnAfterWorkFreeze = enabled;
+            return result;
+        });
+
+    private async Task UpdateModuleAsync(AgnosiaModuleViewModel module, bool enabled, Func<Task<OperationResult>> update)
     {
         if (!TryBeginOperation()) return;
 
@@ -1353,7 +1365,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             OperationResult result;
             try
             {
-                result = await _moduleService.SetModuleEnabledAsync(module.Kind, enabled);
+                result = await update();
             }
             finally
             {

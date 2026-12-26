@@ -476,7 +476,7 @@ public sealed class DashboardWorkspaceModuleTests
 
         Assert.False(Assert.Single(viewModel.Modules).IsEnabled);
         Assert.False(viewModel.DisableVpnBeforeWorkLaunch);
-        Assert.False(viewModel.EnableVpnAfterWorkFreeze);
+        Assert.True(viewModel.EnableVpnAfterWorkFreeze);
         Assert.False(viewModel.CrossProfileFileShuttleEnabled);
         Assert.Equal(AppSettingsSnapshot.Default with { Theme = AppThemeKind.Light }, Assert.Single(services.SavedSettings));
     }
@@ -624,6 +624,18 @@ public sealed class DashboardWorkspaceModuleTests
                 settings: AppSettingsSnapshot.Default with { EnableVpnAfterWorkFreeze = true }),
             Modules = [TestSnapshots.VpnGuardModule(true, AgnosiaModuleState.Enabled)]
         };
+        services.SaveSettingsHandler = (settings, _) =>
+        {
+            services.DashboardProfile = services.DashboardProfile with
+            {
+                Settings = services.DashboardProfile.Settings with
+                {
+                    VpnAfterWorkFreezeClient = settings.VpnAfterWorkFreezeClient,
+                    TunguskaAutomationToken = settings.TunguskaAutomationToken
+                }
+            };
+            return Task.FromResult(OperationResult.Success("saved"));
+        };
         var viewModel = TestWorkspaceFactory.Create(services);
 
         await viewModel.EnsureInitializedAsync();
@@ -644,6 +656,60 @@ public sealed class DashboardWorkspaceModuleTests
 
         Assert.True(vpnGuard.IsTunguskaAutomationTokenVisible);
         Assert.Equal("module-token", viewModel.TunguskaAutomationToken);
+        await vpnGuard.ToggleVpnAutoRestoreCommand.ExecuteAsync(null);
+        Assert.False(viewModel.EnableVpnAfterWorkFreeze);
+        Assert.False(vpnGuard.IsTunguskaAutomationTokenVisible);
+        Assert.True(vpnGuard.IsEnabled);
+        Assert.False(services.DashboardProfile.Settings.EnableVpnAfterWorkFreeze);
+        await vpnGuard.ToggleVpnAutoRestoreCommand.ExecuteAsync(null);
+        Assert.True(vpnGuard.IsTunguskaAutomationTokenVisible);
+        Assert.Equal("module-token", vpnGuard.TunguskaAutomationToken);
+    }
+
+    [Fact]
+    public async Task Confirmed_restore_preference_is_visible_even_when_the_next_dashboard_refresh_fails()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.VpnGuardModule()]
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var guard = Assert.Single(owner.Modules);
+        guard.OpenCommand.Execute(null);
+        services.LoadModulesHandler = _ => throw new InvalidOperationException("Work profile offline");
+
+        await guard.ToggleVpnAutoRestoreCommand.ExecuteAsync(null);
+        Assert.False(guard.EnableVpnAfterWorkFreeze);
+        Assert.False(services.DashboardProfile.Settings.EnableVpnAfterWorkFreeze);
+        await guard.ToggleVpnAutoRestoreCommand.ExecuteAsync(null);
+        Assert.True(guard.EnableVpnAfterWorkFreeze);
+        Assert.True(services.DashboardProfile.Settings.EnableVpnAfterWorkFreeze);
+    }
+
+    [Fact]
+    public async Task Vpn_restore_toggle_is_serialized_and_shows_failed_local_writes_in_the_module()
+    {
+        var pending = new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.VpnGuardModule()],
+            SetVpnAutoRestoreHandler = _ => pending.Task
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var guard = Assert.Single(owner.Modules);
+        guard.OpenCommand.Execute(null);
+        var action = guard.ToggleVpnAutoRestoreCommand.ExecuteAsync(null);
+        Assert.False(guard.ToggleVpnAutoRestoreCommand.CanExecute(null));
+        pending.SetResult(OperationResult.Failure("Ошибка записи"));
+        await action;
+        Assert.True(guard.EnableVpnAfterWorkFreeze);
+        Assert.Equal("Ошибка записи", guard.OperationFeedback);
+        Assert.True(guard.ToggleVpnAutoRestoreCommand.CanExecute(null));
+        Assert.Empty(services.SavedSettings);
     }
 
     [Fact]
