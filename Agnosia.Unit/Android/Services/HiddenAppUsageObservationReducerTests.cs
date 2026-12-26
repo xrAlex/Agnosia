@@ -45,6 +45,59 @@ public sealed class HiddenAppUsageObservationReducerTests
     }
 
     [Fact]
+    public void Profile_stop_remains_evidence_after_a_long_pause_without_querying_unbounded_history()
+    {
+        var now = Start.AddHours(6);
+        var stoppedAt = Start.AddSeconds(4);
+        var restored = new HiddenAppUsageSession("target", Start, stoppedAt);
+        Assert.Equal(now.AddMinutes(-10).ToUnixTimeMilliseconds(), restored.GetQueryBegin(now));
+
+        var result = restored.Observe([], now);
+
+        Assert.True(result.ConfirmedInactive);
+        Assert.Equal(now, result.InactiveSince);
+        Assert.False(result.SawTargetForeground);
+        Assert.Equal(now, restored.Observe([], now.AddSeconds(3)).InactiveSince);
+        var late = new HiddenAppUsageEvent(now.AddSeconds(-8).ToUnixTimeMilliseconds(), 1, "target", "Main");
+        Assert.True(restored.GetQueryBegin(now.AddSeconds(4)) <= late.Timestamp);
+        var resumed = restored.Observe([late], now.AddSeconds(4));
+        Assert.True(resumed.IsForeground);
+        Assert.False(restored.Observe([], now.AddSeconds(12)).ConfirmedInactive);
+    }
+
+    [Fact]
+    public void Profile_stop_ends_delegated_ui_but_a_later_activity_or_launch_supersedes_it()
+    {
+        var stop = Start.AddSeconds(4);
+        var restored = new HiddenAppUsageSession("target", Start, stop);
+        var now = Start.AddSeconds(5);
+        var beforePause = restored.Observe([Event(1, 1), Event(2, 2), Event(3, 1, "com.android.settings")], now);
+        Assert.False(beforePause.IsSystemDelegatedFlow);
+        Assert.True(beforePause.ConfirmedInactive);
+        Assert.Equal(now, beforePause.InactiveSince);
+        Assert.True(restored.Observe([Event(5, 1)], now.AddSeconds(1)).IsForeground);
+        Assert.False(restored.Observe([], now.AddSeconds(2)).ConfirmedInactive);
+        Assert.Equal(Start.AddSeconds(8), restored.Observe([Event(8, 23)], now.AddSeconds(4)).InactiveSince);
+        Assert.False(new HiddenAppUsageSession("target", stop, stop).Observe([], now).ConfirmedInactive);
+        Assert.False(new HiddenAppUsageSession("target", now, stop).Observe([], now).ConfirmedInactive);
+        Assert.False(new HiddenAppUsageSession("target", Start, now.AddHours(1)).Observe([], now).ConfirmedInactive);
+    }
+
+    [Fact]
+    public void Profile_restart_does_not_immediately_freeze_on_old_stop_evidence()
+    {
+        var stop = Start.AddSeconds(4);
+        var restored = new HiddenAppUsageSession("target", Start, stop);
+        var now = Start.AddSeconds(40);
+        var result = restored.Observe([Event(1, 1), Event(2, 23)], now);
+        Assert.True(result.ConfirmedInactive);
+        Assert.Equal(now, result.InactiveSince);
+        Assert.Equal(stop.ToUnixTimeMilliseconds(), restored.GetQueryBegin(now.AddSeconds(1)));
+        Assert.True(restored.Observe([Event(33, 1)], now.AddSeconds(2)).IsForeground);
+        Assert.Equal(Start.AddSeconds(43), restored.Observe([Event(43, 23)], now.AddSeconds(4)).InactiveSince);
+    }
+
+    [Fact]
     public void Fresh_stop_without_resume_confirms_inactivity_and_duplicates_preserve_timestamp()
     {
         var reducer = new HiddenAppUsageObservationReducer("target", Start);

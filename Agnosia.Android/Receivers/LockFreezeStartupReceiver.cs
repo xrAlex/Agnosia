@@ -41,9 +41,10 @@ public sealed class LockFreezeStartupReceiver : BroadcastReceiver
             var result = LockFreezeCleanupJobService.Schedule(context, action);
             Log.Info(LogTag, $"Lock-freeze cleanup fallback after {action}: {result}.");
 
-            // Package replacement stops the old monitor while its target may still be in the foreground.
-            if (action == Intent.ActionMyPackageReplaced)
-                HiddenAppSessionMonitorService.ResumeMonitoringAfterUpdate(context);
+            // Resuming paused work apps sends BOOT_COMPLETED without changing the device boot count.
+            // Like an update, it can leave a same-boot session without its foreground service.
+            if (action is Intent.ActionMyPackageReplaced or Intent.ActionBootCompleted)
+                HiddenAppSessionMonitorService.ResumeMonitoringOnStartup(context);
         }
         catch (Exception exception)
         {

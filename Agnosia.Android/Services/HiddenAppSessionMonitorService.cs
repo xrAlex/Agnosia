@@ -238,7 +238,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             _monitorCts = cancellation;
             _ = HiddenAppSessionConcurrency.QueueMonitor(
                 cancellationToken,
-                token => MonitorSessionSafelyAsync(session, token));
+                token => MonitorSessionSafelyAsync(session, token, restored: false));
             EnsurePendingHideRetryLocked();
         }
 
@@ -291,7 +291,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
                 _monitorCts = cancellation;
                 _ = HiddenAppSessionConcurrency.QueueMonitor(
                     cancellationToken,
-                    token => MonitorSessionSafelyAsync(activeSession, token));
+                    token => MonitorSessionSafelyAsync(activeSession, token, restored: true));
             }
 
             EnsurePendingHideRetryLocked();
@@ -302,11 +302,13 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             $"Restored hidden-session state. active={state.ActiveSession?.PackageName ?? "<none>"}, pendingHides={state.PendingHides.Length}.");
     }
 
-    private async Task MonitorSessionSafelyAsync(HiddenAppSessionState session, CancellationToken cancellationToken)
+    private async Task MonitorSessionSafelyAsync(
+        HiddenAppSessionState session, CancellationToken cancellationToken, bool restored)
     {
         try
         {
-            await MonitorSessionAsync(session, cancellationToken).ConfigureAwait(false);
+            var profileStoppedAt = restored ? ReadPreviousProfileStop() : null;
+            await MonitorSessionAsync(session, cancellationToken, profileStoppedAt).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -317,10 +319,32 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         }
     }
 
-    private async Task MonitorSessionAsync(HiddenAppSessionState session, CancellationToken cancellationToken)
+    private DateTimeOffset? ReadPreviousProfileStop()
+    {
+        try
+        {
+            // A whole profile stop also stops its apps. Process death alone (including an update) does not.
+            var manager = AndroidSystemApi.GetActivityManager(this);
+            using var exit = manager?.GetHistoricalProcessExitReasons(PackageName, 0, 1).FirstOrDefault();
+            if (exit?.Reason != (int)ApplicationExitInfoReason.UserStopped
+                || exit.PackageUid != global::Android.OS.Process.MyUid()
+                || exit.ProcessName != PackageName) return null;
+
+            var stoppedAt = DateTimeOffset.FromUnixTimeMilliseconds(exit.Timestamp);
+            return stoppedAt <= DateTimeOffset.UtcNow ? stoppedAt : null;
+        }
+        catch (Exception exception)
+        {
+            Log.Warn(LogTag, $"Cannot read the previous profile stop: {exception.GetType().Name}.");
+            return null;
+        }
+    }
+
+    private async Task MonitorSessionAsync(
+        HiddenAppSessionState session, CancellationToken cancellationToken, DateTimeOffset? profileStoppedAt)
     {
         var startedAt = GetSessionStartedAt(session);
-        var usage = new HiddenAppUsageSession(session.PackageName, startedAt);
+        var usage = new HiddenAppUsageSession(session.PackageName, startedAt, profileStoppedAt);
         var stateMachine = new HiddenAppSessionMonitorStateMachine(
             startedAt,
             InitialLaunchGracePeriod,

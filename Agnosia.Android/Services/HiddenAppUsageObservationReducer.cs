@@ -15,6 +15,9 @@ internal sealed class HiddenAppUsageObservationReducer(string packageName, DateT
     private long? _delegatedForegroundAt;
     private bool _sawTarget;
 
+    public bool HasTargetTransitionSince(DateTimeOffset time) =>
+        _target is { } target && target.Timestamp >= time.ToUnixTimeMilliseconds();
+
     public SessionObservation Reduce(IEnumerable<HiddenAppUsageEvent>? events)
     {
         if (events is null) return new(false, null, false, null, _sawTarget, false);

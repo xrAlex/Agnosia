@@ -377,27 +377,42 @@ public sealed class HiddenAppSessionStoreStateTests
     }
 
     [Fact]
-    public void Package_update_restores_current_and_legacy_monitoring_but_not_an_earlier_boot()
+    public void Startup_restores_current_and_legacy_monitoring_but_not_an_earlier_boot()
     {
         var session = CreateSession("session", "com.example.active") with { BootCount = 3 };
         var state = HiddenAppSessionStoreState.Empty.StartOrReplace(session, Now);
 
-        Assert.True(state.ShouldResumeMonitoringAfterUpdate(3));
-        Assert.True(state.StartOrReplace(session with { BootCount = null }, Now).ShouldResumeMonitoringAfterUpdate(3));
-        Assert.False(state.ShouldResumeMonitoringAfterUpdate(4));
-        Assert.True(state.BeginCompletion(session.SessionId, "inactive", Now).ShouldResumeMonitoringAfterUpdate(3));
+        Assert.True(state.ShouldResumeMonitoringOnStartup(3));
+        Assert.True(state.StartOrReplace(session with { BootCount = null }, Now).ShouldResumeMonitoringOnStartup(3));
+        Assert.False(state.ShouldResumeMonitoringOnStartup(4));
+        Assert.True(state.BeginCompletion(session.SessionId, "inactive", Now).ShouldResumeMonitoringOnStartup(3));
     }
 
     [Fact]
-    public void Package_update_does_not_resume_monitoring_manually_exposed_apps_or_parent_callbacks()
+    public void Startup_does_not_resume_monitoring_manually_exposed_apps_or_parent_callbacks()
     {
         var session = CreateSession("session", "com.example.active") with { BootCount = 3, ParentCallbackLaunchId = "id" };
         var released = HiddenAppSessionStoreState.Empty.StartOrReplace(session, Now)
             .CompletePackage(session.PackageName, "isolation_disabled", Now);
 
         Assert.True(released.HasCompletedLaunch(session.PackageName, "id"));
-        Assert.False(released.ShouldResumeMonitoringAfterUpdate(3));
-        Assert.False(HiddenAppSessionStoreState.Empty.ShouldResumeMonitoringAfterUpdate(3));
+        Assert.False(released.ShouldResumeMonitoringOnStartup(3));
+        Assert.False(HiddenAppSessionStoreState.Empty.ShouldResumeMonitoringOnStartup(3));
+    }
+
+    [Fact]
+    public void Resuming_a_paused_profile_restores_observation_without_immediately_freezing_the_current_launch()
+    {
+        var session = CreateSession("active", "com.example.active") with { BootCount = 3 };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(session, Now);
+
+        var resumed = state.PrepareForCleanup(Now.AddMinutes(1), beforeBoot: 3);
+
+        Assert.True(resumed.ShouldResumeMonitoringOnStartup(3));
+        Assert.Same(session, resumed.ActiveSession);
+        Assert.Empty(resumed.PendingHides);
+        Assert.False(resumed.CompletePackage(session.PackageName, "isolation_disabled", Now.AddMinutes(1))
+            .ShouldResumeMonitoringOnStartup(3));
     }
 
     [Fact]

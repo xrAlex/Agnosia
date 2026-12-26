@@ -3,10 +3,12 @@ using Agnosia.Services;
 namespace Agnosia.Android.Services;
 
 // Owned by one monitor loop. A cancelled loop may still be inside QueryEvents when its replacement starts.
-internal sealed class HiddenAppUsageSession(string packageName, DateTimeOffset startedAt)
+internal sealed class HiddenAppUsageSession(
+    string packageName, DateTimeOffset startedAt, DateTimeOffset? profileStoppedAt = null)
 {
     private static readonly TimeSpan Lookback = TimeSpan.FromMinutes(10);
     private readonly HiddenAppUsageObservationReducer _reducer = new(packageName, startedAt);
+    private DateTimeOffset? _firstObservationAfterStop;
     private long _nextQueryBegin = startedAt.AddSeconds(-2).ToUnixTimeMilliseconds();
 
     public DateTimeOffset StartedAt { get; } = startedAt;
@@ -25,6 +27,18 @@ internal sealed class HiddenAppUsageSession(string packageName, DateTimeOffset s
         var latest = items.Count == 0 ? 0 : items.Max(item => item.Timestamp);
         _nextQueryBegin = Math.Max(GetQueryBegin(now),
             latest > 0 ? latest - 1 : now.AddSeconds(-1).ToUnixTimeMilliseconds());
+
+        // After a long pause the target may have left the query window entirely. Allow a full
+        // inactivity interval for a delayed RESUMED event before relying on the profile stop alone.
+        if (profileStoppedAt is { } stop && stop > StartedAt && stop <= now
+            && !_reducer.HasTargetTransitionSince(stop))
+        {
+            _firstObservationAfterStop ??= now;
+            // Include late events from before service startup, still capped by GetQueryBegin.
+            _nextQueryBegin = stop.ToUnixTimeMilliseconds();
+            result = new(false, null, true, _firstObservationAfterStop, result.SawTargetForeground, false);
+        }
+
         LastObservation = result;
         return result;
     }
