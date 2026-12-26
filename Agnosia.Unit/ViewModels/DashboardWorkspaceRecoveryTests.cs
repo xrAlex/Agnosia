@@ -254,7 +254,8 @@ public sealed class DashboardWorkspaceRecoveryTests
 
         viewModel.HandlePrimaryActivityResumed();
 
-        await AsyncAssert.EventuallyAsync(() => card.Label == "After", "A failed launch must not block resume.");
+        await AsyncAssert.EventuallyAsync(() => !viewModel.IsDashboardRefreshing && !card.IsRiskRefreshing
+            && card.Label == "After", "The resumed inventory should survive the card's risk refresh.");
         Assert.Same(card, Assert.Single(viewModel.VisibleApps));
         Assert.Equal("LaunchFailed", card.OperationFeedback);
     }

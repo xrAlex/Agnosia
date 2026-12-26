@@ -413,6 +413,25 @@ internal static class TestWorkspaceFactory
     {
         services ??= new TestPlatformServices();
 
+        // Avalonia runs UI callbacks one at a time, including those posted by different workers.
+        var uiLock = new Lock();
+        ValueTask InvokeImmediatelyAsync(Action action, DispatcherPriority _)
+        {
+            // A caller posting from another thread may still hold a lock needed by the current callback.
+            if (!uiLock.TryEnter())
+                return new ValueTask(Task.Run(() => { lock (uiLock) action(); }));
+
+            try
+            {
+                action();
+                return ValueTask.CompletedTask;
+            }
+            finally
+            {
+                uiLock.Exit();
+            }
+        }
+
         return new DashboardWorkspaceViewModel(
             services,
             services,
@@ -482,11 +501,5 @@ internal static class TestWorkspaceFactory
         PermissionSnapshot snapshot)
     {
         return new PermissionItemViewModel(owner, snapshot);
-    }
-
-    private static ValueTask InvokeImmediatelyAsync(Action action, DispatcherPriority _)
-    {
-        action();
-        return ValueTask.CompletedTask;
     }
 }
