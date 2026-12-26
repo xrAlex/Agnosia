@@ -44,6 +44,7 @@
         <package android:name="com.nebula.karing"/>
         <package android:name="com.zaneschepke.wireguardautotunnel"/>
         <package android:name="com.nb4a.throne"/>
+        <package android:name="app.rawline.mobile"/>
     </queries>
 
     <application android:label="@string/app_name"

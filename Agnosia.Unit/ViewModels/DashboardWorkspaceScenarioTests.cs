@@ -192,6 +192,7 @@ public sealed class DashboardWorkspaceScenarioTests
     [InlineData(VpnAutomationClientKind.Karing, "Karing")]
     [InlineData(VpnAutomationClientKind.WgTunnel, "WG Tunnel")]
     [InlineData(VpnAutomationClientKind.Throne, "Throne")]
+    [InlineData(VpnAutomationClientKind.RawlineMobile, "RawlineMobile")]
     public void New_vpn_clients_can_be_selected_without_toggle_warning(
         VpnAutomationClientKind kind,
         string displayName)

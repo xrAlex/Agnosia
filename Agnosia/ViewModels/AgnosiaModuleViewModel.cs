@@ -75,10 +75,18 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
 
     public bool IsWgTunnelSettingsVisible => _owner.IsWgTunnelSettingsVisible;
 
-    public string? VpnClientSetupHint =>
-        EnableVpnAfterWorkFreeze && _owner.IsVpnAfterFreezeClientSelected(VpnAutomationClientKind.Throne)
-            ? "В Throne выберите режим VPN и нужный профиль. Подключитесь вручную и подтвердите системный запрос Android."
-            : null;
+    public string? VpnClientSetupHint
+    {
+        get
+        {
+            if (!EnableVpnAfterWorkFreeze) return null;
+            if (_owner.IsVpnAfterFreezeClientSelected(VpnAutomationClientKind.Throne))
+                return "В Throne выберите режим VPN и нужный профиль. Подключитесь вручную и подтвердите системный запрос Android.";
+            if (_owner.IsVpnAfterFreezeClientSelected(VpnAutomationClientKind.RawlineMobile))
+                return "В RawlineMobile выберите профиль и подключите VPN вручную. «ОК» разрешает включение один раз. «Всегда разрешать» даёт это право и другим приложениям. При отказе включите VPN вручную.";
+            return null;
+        }
+    }
 
     public string WgTunnelKey
     {

@@ -224,6 +224,8 @@ public static class AndroidVpnAutomationApi
                 }
                 await Task.Delay(500).ConfigureAwait(false);
             }
+            if (definition.Kind == VpnAutomationClientKind.RawlineMobile)
+                return OperationResult.Failure(RawlineEnableRequest.AwaitingVpn);
             return OperationResult.Failure($"Команда отправлена в {definition.DisplayName}, но VPN пока не обнаружен. Agnosia повторит проверку восстановления.");
         }
         catch (ActivityNotFoundException)
@@ -263,6 +265,15 @@ public static class AndroidVpnAutomationApi
                 return StartTunguska(context, definition, storage);
             case VpnAutomationClientKind.WgTunnel:
                 return StartWgTunnel(context, definition, storage);
+            case VpnAutomationClientKind.RawlineMobile:
+                VpnRestoreOwnershipCodec.TryDeserialize(storage.GetString(StorageKeys.VpnRestoreOwnershipState), out var state);
+                return RawlineEnableRequest.SendOnce(state, storage.GetString(StorageKeys.RawlineRequestedLaunchId),
+                    () => StartActivityClient(context, definition),
+                    id =>
+                    {
+                        if (id is null) storage.RemoveDurably(StorageKeys.RawlineRequestedLaunchId);
+                        else storage.SetStringDurably(StorageKeys.RawlineRequestedLaunchId, id);
+                    });
             case VpnAutomationClientKind.Incy:
             case VpnAutomationClientKind.LxBox:
             case VpnAutomationClientKind.Karing:

@@ -125,6 +125,7 @@
         <Compile Include="Services\HiddenAppSessionStoreCodec.cs"/>
         <Compile Include="Services\HiddenAppSessionStoreJsonContext.cs"/>
         <Compile Include="Services\HiddenAppSessionStoreState.cs"/>
+        <Compile Include="Vpn\RawlineEnableRequest.cs"/>
         <Compile Include="Vpn\TransientVpnDisconnect.cs"/>
         <Compile Include="Vpn\VpnRestoreOwnershipCodec.cs"/>
         <Compile Include="Vpn\VpnRestoreOwnershipCoordinator.cs"/>

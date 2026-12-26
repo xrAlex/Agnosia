@@ -8,6 +8,7 @@ public sealed record VpnEnableShortcut(
     // Enable-only activities start the selected profile without toggling an existing connection.
     public static IReadOnlyList<VpnEnableShortcut> Clients { get; } = Array.AsReadOnly<VpnEnableShortcut>(
     [
-        new(VpnAutomationClientKind.Throne, "Throne", "com.nb4a.throne", "io.nekohasekai.sagernet.ui.QuickEnableShortcut")
+        new(VpnAutomationClientKind.Throne, "Throne", "com.nb4a.throne", "io.nekohasekai.sagernet.ui.QuickEnableShortcut"),
+        new(VpnAutomationClientKind.RawlineMobile, "RawlineMobile", "app.rawline.mobile", "app.rawline.mobile.ui.QuickEnableShortcut")
     ]);
 }

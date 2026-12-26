@@ -21,5 +21,6 @@ public enum VpnAutomationClientKind
     Karing,
     FlClashX,
     WgTunnel,
-    Throne
+    Throne,
+    RawlineMobile
 }

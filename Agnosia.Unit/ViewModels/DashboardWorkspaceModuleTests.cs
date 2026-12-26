@@ -617,6 +617,7 @@ public sealed class DashboardWorkspaceModuleTests
 
     [Theory]
     [InlineData(VpnAutomationClientKind.Throne, "Throne")]
+    [InlineData(VpnAutomationClientKind.RawlineMobile, "другим приложениям")]
     public async Task Enable_shortcut_setup_hint_follows_the_selected_client_and_restore_setting(
         VpnAutomationClientKind kind, string expected)
     {

@@ -78,6 +78,7 @@ internal static class AndroidServiceCollectionExtensions
                 {
                     VpnRestoreOwnershipCodec.TryDeserialize(storage.GetString(StorageKeys.VpnRestoreOwnershipState), out var previous);
                     storage.RemoveDurably(StorageKeys.VpnRestoreOwnershipState);
+                    storage.Remove(StorageKeys.RawlineRequestedLaunchId);
                     var owner = previous.ActiveOwner ?? previous.PendingOwner;
                     if (owner is not null)
                         VpnRestoreRetryScheduler.Cancel(global::Android.App.Application.Context, owner.PackageName, owner.LaunchId);
