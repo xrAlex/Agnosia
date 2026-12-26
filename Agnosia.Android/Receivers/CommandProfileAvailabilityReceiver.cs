@@ -5,9 +5,11 @@ namespace Agnosia.Android.Receivers;
 // These protected system broadcasts are delivered to registered receivers, not manifest receivers.
 public sealed class CommandProfileAvailabilityReceiver : BroadcastReceiver
 {
-    public static CommandProfileAvailabilityReceiver Register(Context context)
+    private Action? _availabilityChanged;
+
+    public static CommandProfileAvailabilityReceiver Register(Context context, Action? availabilityChanged = null)
     {
-        var receiver = new CommandProfileAvailabilityReceiver();
+        var receiver = new CommandProfileAvailabilityReceiver { _availabilityChanged = availabilityChanged };
         using var filter = new IntentFilter();
         foreach (var action in new[] { Intent.ActionManagedProfileAvailable, Intent.ActionManagedProfileUnavailable,
                      Intent.ActionManagedProfileUnlocked, Intent.ActionManagedProfileRemoved, Intent.ActionManagedProfileAdded })
@@ -21,8 +23,14 @@ public sealed class CommandProfileAvailabilityReceiver : BroadcastReceiver
 
     public override void OnReceive(Context? context, Intent? intent)
     {
-        if (context is null || !ProviderTransportOptions.Enabled) return;
+        if (context is null) return;
         AgnosiaRuntime.Initialize(context);
-        ServiceRegistry.GetRequiredService<CommandAccessCoordinator>().NotifyProfileAvailabilityChanged();
+        if (ProviderTransportOptions.Enabled)
+            ServiceRegistry.GetRequiredService<CommandAccessCoordinator>().NotifyProfileAvailabilityChanged();
+        else
+            AndroidQueryCache.Shared.ClearOwnerCheck();
+        AndroidQueryCache.Shared.ClearBoolean();
+        AndroidQueryCache.Shared.ClearAppInventoryQueries();
+        _availabilityChanged?.Invoke();
     }
 }

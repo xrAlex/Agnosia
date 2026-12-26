@@ -5,6 +5,31 @@ namespace Agnosia.Unit.Android.Commands;
 
 public sealed class ActivityResumeRefreshPolicyTests
 {
+    [Fact]
+    public void Profile_changes_under_quick_settings_are_consumed_once_when_focus_returns()
+    {
+        var policy = new ActivityResumeRefreshPolicy();
+        Assert.False(policy.TryConsumeProfileChange(true, true));
+        policy.RecordProfileChange();
+        policy.RecordProfileChange();
+
+        Assert.False(policy.TryConsumeProfileChange(true, false));
+        Assert.False(policy.TryConsumeProfileChange(false, true));
+        Assert.True(policy.TryConsumeProfileChange(true, true));
+        Assert.False(policy.TryConsumeProfileChange(true, true));
+    }
+
+    [Fact]
+    public void Suppressing_an_internal_activity_resume_does_not_drop_a_profile_change()
+    {
+        var policy = new ActivityResumeRefreshPolicy();
+        policy.RecordActivityStart(AgnosiaActions.QueryApps);
+        policy.RecordProfileChange();
+
+        Assert.False(policy.ShouldRefreshDashboardOnResume());
+        Assert.True(policy.TryConsumeProfileChange(true, true));
+    }
+
     [Theory]
     [InlineData(AgnosiaActions.QueryApps)]
     [InlineData(AgnosiaActions.QueryAppIcon)]

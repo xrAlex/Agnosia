@@ -66,6 +66,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     private Task? _iconBatchProcessor;
     private Task<bool>? _permissionReloadTask;
     private Task<IReadOnlyList<PermissionSnapshot>>? _permissionLoadTask;
+    private int _workProfileGeneration;
+    private int _permissionLoadGeneration;
     private bool _initialized;
     private bool _isApplyingSnapshot;
     private bool _isOperationInProgress;
@@ -682,6 +684,22 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         _ = RefreshDashboardAfterResumeAsync();
     }
 
+    public void HandleWorkProfileAvailabilityChanged()
+    {
+        _ = InvokeOnUiThreadActionAsync(() =>
+        {
+            if (!_initialized) return;
+            lock (_permissionReloadSync)
+            {
+                _workProfileGeneration++;
+                // New actions must await the new result. Keep the platform query for serialization.
+                _permissionReloadTask = null;
+            }
+            _workAppRefreshPending = true;
+            TryStartPendingWorkAppRefresh();
+        });
+    }
+
     public void HandleWorkAppFrozen(string packageName)
     {
         _ = InvokeOnUiThreadActionAsync(() =>
@@ -742,9 +760,11 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     private async Task RefreshDashboardCoreAsync(bool allowDuringOperation)
     {
         var settingsVersion = 0;
+        var profileGeneration = 0;
         await InvokeOnUiThreadActionAsync(() =>
         {
             settingsVersion = _settingsSaveCoordinator.CompletedVersion;
+            profileGeneration = _workProfileGeneration;
             IsDashboardRefreshing = true;
             _preservePermissionErrorOnResume = false;
             CancelInventoryLoad(true);
@@ -763,6 +783,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
             await InvokeOnUiThreadActionAsync(() =>
             {
+                if (profileGeneration != _workProfileGeneration) return;
                 var filter = _settingsSaveCoordinator.ResolveCatalogFilter(profileSnapshot.Settings.ShowAllApps, settingsVersion);
                 if (filter != profileSnapshot.Settings.ShowAllApps)
                     profileSnapshot = profileSnapshot with { Settings = profileSnapshot.Settings with { ShowAllApps = filter } };
@@ -796,6 +817,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         {
             await InvokeOnUiThreadActionAsync(() =>
             {
+                if (profileGeneration != _workProfileGeneration) return;
                 StatusMessage = ResolveExceptionMessage(ex, "UpdateState");
                 HasLoadedSnapshot = true;
                 HasLoadedInventory = true;
@@ -1797,11 +1819,19 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     {
         lock (_permissionReloadSync)
         {
-            // Dashboard refresh and onboarding must share the platform query:
-            // Android cancels the previous QueryPermissions when another starts.
-            if (_permissionLoadTask is { IsCompleted: false }) return _permissionLoadTask;
+            // Android cancels an overlapping QueryPermissions. Share a read for the same profile
+            // state, but wait out a stale read before asking the newly available profile.
+            if (_permissionLoadTask is { IsCompleted: false } && _permissionLoadGeneration == _workProfileGeneration)
+                return _permissionLoadTask;
 
-            _permissionLoadTask = Task.Run(() => _permissionService.LoadPermissionsAsync());
+            Task? previous = _permissionLoadTask;
+            _permissionLoadGeneration = _workProfileGeneration;
+            _permissionLoadTask = Task.Run(async () =>
+            {
+                if (previous is { IsCompleted: false })
+                    await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                return await _permissionService.LoadPermissionsAsync().ConfigureAwait(false);
+            });
             return _permissionLoadTask;
         }
     }
@@ -1877,7 +1907,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         {
             if (_permissionReloadTask is { IsCompleted: false }) return _permissionReloadTask;
 
-            _permissionReloadTask = ReloadPermissionsCoreAsync();
+            _permissionReloadTask = ReloadPermissionsCoreAsync(_workProfileGeneration);
             return _permissionReloadTask;
         }
     }
@@ -1891,12 +1921,13 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     private async Task ReloadModulesAsync()
     {
+        var generation = Volatile.Read(ref _workProfileGeneration);
         var snapshots = await LoadModulesOnWorkerAsync().ConfigureAwait(false);
 
-        await InvokeOnUiThreadActionAsync(
-                () => ApplyModuleSnapshots(snapshots),
-                DispatcherPriority.Background)
-            .ConfigureAwait(false);
+        await InvokeOnUiThreadActionAsync(() =>
+        {
+            if (generation == _workProfileGeneration) ApplyModuleSnapshots(snapshots);
+        }, DispatcherPriority.Background).ConfigureAwait(false);
     }
 
     private void ApplyModuleSnapshots(IReadOnlyList<AgnosiaModuleSnapshot> snapshots)
@@ -1941,7 +1972,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         NotifyOverviewMetricsChanged();
     }
 
-    private async Task<bool> ReloadPermissionsCoreAsync()
+    private async Task<bool> ReloadPermissionsCoreAsync(int profileGeneration)
     {
         IReadOnlyList<PermissionSnapshot> snapshots;
         try
@@ -1950,15 +1981,21 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         }
         catch (Exception exception)
         {
-            await ReportErrorOnUiThreadAsync(exception, "UpdateState");
+            await InvokeOnUiThreadActionAsync(() =>
+            {
+                if (profileGeneration != _workProfileGeneration) return;
+                StatusMessage = ResolveExceptionMessage(exception, "UpdateState");
+                StatusIsError = true;
+            }, DispatcherPriority.Background);
             return false;
         }
 
-        await InvokeOnUiThreadActionAsync(
-                () => ApplyPermissionSnapshots(snapshots),
-                DispatcherPriority.Background)
-            .ConfigureAwait(false);
-        return true;
+        return await InvokeOnUiThreadFuncAsync(() =>
+        {
+            if (profileGeneration != _workProfileGeneration) return false;
+            ApplyPermissionSnapshots(snapshots);
+            return true;
+        }, DispatcherPriority.Background).ConfigureAwait(false);
     }
 
     private void ApplyPermissionSnapshots(IReadOnlyList<PermissionSnapshot> snapshots)

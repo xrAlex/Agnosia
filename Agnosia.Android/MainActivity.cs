@@ -86,7 +86,7 @@ public partial class MainActivity : AvaloniaMainActivity, IAndroidActivityHost
         ServiceRegistry.GetRequiredService<AndroidPlatformBridge>().AttachActivity(this);
         Current = this;
         // Keep availability notifications active when the user changes transport without restarting.
-        _commandProfileReceiver = CommandProfileAvailabilityReceiver.Register(this);
+        _commandProfileReceiver = CommandProfileAvailabilityReceiver.Register(this, OnProfileAvailabilityChanged);
     }
 
     private void StartBackgroundInitialization()
@@ -141,8 +141,30 @@ public partial class MainActivity : AvaloniaMainActivity, IAndroidActivityHost
         if (ProviderTransportOptions.Enabled) _ = PrepareCommandAccessAsync();
         if (_activityResumeRefreshPolicy.ShouldRefreshDashboardOnResume())
             ServiceRegistry.NotifyPrimaryActivityResumed();
+        TryRefreshProfile();
         DrainPendingActivityStarts();
         _ = RecoverVpnOnResumeAsync();
+    }
+
+    private void OnProfileAvailabilityChanged()
+    {
+        _activityResumeRefreshPolicy.RecordProfileChange();
+        TryRefreshProfile();
+    }
+
+    public override void OnWindowFocusChanged(bool hasFocus)
+    {
+        base.OnWindowFocusChanged(hasFocus);
+        if (hasFocus) TryRefreshProfile();
+    }
+
+    private void TryRefreshProfile()
+    {
+        // Closing Quick Settings restores window focus without necessarily resuming the Activity.
+        if (!ReferenceEquals(Current, this) || IsFinishing ||
+            !_activityResumeRefreshPolicy.TryConsumeProfileChange(_isResumed, HasWindowFocus)) return;
+
+        ServiceRegistry.NotifyWorkProfileAvailabilityChanged();
     }
 
     protected override void OnStart()

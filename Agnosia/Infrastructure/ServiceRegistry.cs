@@ -8,6 +8,8 @@ public static class ServiceRegistry
 
     public static event Action? PrimaryActivityResumed;
 
+    public static event Action? WorkProfileAvailabilityChanged;
+
     public static event Action<string>? WorkAppFrozen;
 
     public static IServiceProvider Services => _services;
@@ -27,6 +29,8 @@ public static class ServiceRegistry
     {
         PrimaryActivityResumed?.Invoke();
     }
+
+    public static void NotifyWorkProfileAvailabilityChanged() => WorkProfileAvailabilityChanged?.Invoke();
 
     public static void NotifyWorkAppFrozen(string packageName)
     {

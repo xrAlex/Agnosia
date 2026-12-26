@@ -3,6 +3,17 @@ namespace Agnosia.Android.Api.Commands;
 public sealed class ActivityResumeRefreshPolicy
 {
     private bool _skipNextRefresh;
+    private bool _profileChanged;
+
+    public void RecordProfileChange() => _profileChanged = true;
+
+    public bool TryConsumeProfileChange(bool isResumed, bool hasWindowFocus)
+    {
+        if (!_profileChanged || !isResumed || !hasWindowFocus) return false;
+
+        _profileChanged = false;
+        return true;
+    }
 
     public void RecordActivityStart(string? action)
     {
