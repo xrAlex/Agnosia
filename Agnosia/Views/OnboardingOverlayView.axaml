@@ -11,6 +11,9 @@
              Classes="overlay-view"
              IsVisible="{Binding IsOnboardingVisible}">
     <UserControl.Styles>
+        <Style Selector="Button.online-only">
+            <Setter Property="Grid.ColumnSpan" Value="2" />
+        </Style>
         <Style Selector="Border.provisioning-error">
             <Setter Property="BorderBrush" Value="{StaticResource AppRiskDangerousBrush}" />
             <Setter Property="BorderThickness" Value="1" />
@@ -247,6 +250,8 @@
                         </Border>
                     </StackPanel>
                     <Button AutomationProperties.Name="Создать онлайн"
+                            Classes.online-only="{Binding !SupportsOfflineProvisioning}"
+                            Classes.primary="{Binding !SupportsOfflineProvisioning}"
                             Grid.Row="1"
                             Grid.Column="0"
                             HorizontalAlignment="Stretch"
@@ -261,6 +266,7 @@
                                    Text="Создать онлайн" />
                     </Button>
                     <Button AutomationProperties.Name="Создать офлайн" Classes="primary"
+                            IsVisible="{Binding SupportsOfflineProvisioning}"
                             Grid.Row="1"
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
@@ -272,7 +278,7 @@
                                    FontSize="13"
 
                                    TextAlignment="Center"
-                                   Text="Создать" />
+                                   Text="Создать офлайн" />
                     </Button>
                     <Button AutomationProperties.Name="Создать через root"
                             Margin="0,8,0,0"

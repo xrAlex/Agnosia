@@ -100,7 +100,7 @@ internal sealed class AndroidProvisioningCoordinator(
         if (!AndroidProvisioningApi.CanStartManagedProfileProvisioning(policyManager))
             return CreateProvisioningBlockedResult(activity);
 
-        if (allowOffline && !OperatingSystem.IsAndroidVersionAtLeast(33))
+        if (allowOffline && !AndroidProvisioningApi.SupportsOfflineProvisioning)
             return OperationResult.Failure("Создание рабочего профиля офлайн доступно на Android 13 и новее.");
 
         var authKey = PrepareProvisioningAuthentication();

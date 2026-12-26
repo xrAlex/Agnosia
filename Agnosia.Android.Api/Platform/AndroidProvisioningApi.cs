@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using Android.App.Admin;
 using Android.Content;
 using Android.OS;
@@ -8,6 +9,9 @@ namespace Agnosia.Android.Api.Platform;
 public static class AndroidProvisioningApi
 {
     public const string ProvisioningAuthKeyExtra = "agnosia.provisioning.auth_key";
+
+    [SupportedOSPlatformGuard("android33.0")]
+    public static bool SupportsOfflineProvisioning => OperatingSystem.IsAndroidVersionAtLeast(33);
 
     public static bool CanStartManagedProfileProvisioning(DevicePolicyManager policyManager)
     {
@@ -22,7 +26,7 @@ public static class AndroidProvisioningApi
     {
         intent.PutExtra(DevicePolicyManager.ExtraProvisioningDeviceAdminComponentName, adminComponent);
         intent.PutExtra(DevicePolicyManager.ExtraProvisioningSkipEncryption, true);
-        if (allowOffline && OperatingSystem.IsAndroidVersionAtLeast(33))
+        if (allowOffline && SupportsOfflineProvisioning)
             intent.PutExtra(DevicePolicyManager.ExtraProvisioningAllowOffline, true);
 
         var adminExtras = new PersistableBundle();

@@ -53,6 +53,8 @@ public sealed class TestPlatformServices :
 
     public bool OnboardingCompleted { get; set; } = true;
 
+    public bool SupportsOfflineProvisioning { get; init; } = true;
+
     public OperationResult DefaultOperationResult { get; set; } = OperationResult.Success("Ok");
 
     public Func<DashboardSnapshot, CancellationToken, Task<DashboardAppInventorySnapshot>>? LoadAppInventoryHandler

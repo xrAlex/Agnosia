@@ -326,6 +326,30 @@ public sealed class DashboardWorkspaceScenarioTests
     }
 
     [Fact]
+    public async Task Unsupported_offline_setup_leaves_online_and_root_commands_available()
+    {
+        var services = new TestPlatformServices
+        {
+            SupportsOfflineProvisioning = false,
+            OnboardingCompleted = false,
+            DashboardProfile = TestSnapshots.Dashboard(hasSetup: false, workProfileAvailable: false,
+                workProfileState: WorkProfileStateKind.NoWorkProfile)
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        viewModel.StartOnboardingCommand.Execute(null);
+
+        Assert.False(viewModel.SupportsOfflineProvisioning);
+        Assert.False(viewModel.StartOfflineProvisioningCommand.CanExecute(null));
+        await viewModel.StartOfflineProvisioningCommand.ExecuteAsync(null);
+        Assert.Equal(0, services.StartOfflineProvisioningCallCount);
+        Assert.True(viewModel.StartDirectProvisioningCommand.CanExecute(null));
+        Assert.True(viewModel.StartProvisioningCommand.CanExecute(null));
+        await viewModel.StartProvisioningCommand.ExecuteAsync(null);
+        Assert.Equal(1, services.StartProvisioningCallCount);
+    }
+
+    [Fact]
     public async Task StartOfflineProvisioningCommand_requests_offline_profile_creation()
     {
         var services = new TestPlatformServices
@@ -340,6 +364,8 @@ public sealed class DashboardWorkspaceScenarioTests
         var viewModel = TestWorkspaceFactory.Create(services);
         await viewModel.EnsureInitializedAsync();
 
+        Assert.True(viewModel.SupportsOfflineProvisioning);
+        Assert.True(viewModel.StartOfflineProvisioningCommand.CanExecute(null));
         await viewModel.StartOfflineProvisioningCommand.ExecuteAsync(null);
 
         Assert.Equal(1, services.StartOfflineProvisioningCallCount);

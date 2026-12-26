@@ -4,6 +4,8 @@ namespace Agnosia.Platform;
 
 public interface IOnboardingPlatformService
 {
+    bool SupportsOfflineProvisioning => false;
+
     Task<bool> LoadOnboardingCompletedAsync(CancellationToken cancellationToken = default);
 
     Task<OperationResult> CompleteOnboardingAsync(CancellationToken cancellationToken = default);

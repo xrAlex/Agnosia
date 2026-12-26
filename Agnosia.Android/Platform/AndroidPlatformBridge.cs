@@ -187,6 +187,8 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         return _provisioningCoordinator.StartDirectProvisioningAsync(cancellationToken);
     }
 
+    public bool SupportsOfflineProvisioning => AndroidProvisioningApi.SupportsOfflineProvisioning;
+
     public Task<OperationResult> StartOfflineProvisioningAsync(CancellationToken cancellationToken = default)
     {
         return _provisioningCoordinator.StartOfflineProvisioningAsync(cancellationToken);

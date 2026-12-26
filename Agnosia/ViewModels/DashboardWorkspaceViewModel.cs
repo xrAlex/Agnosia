@@ -1031,8 +1031,14 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanStartProvisioning))]
     private Task StartDirectProvisioningAsync() => RunProvisioningAsync(() => _onboardingService.StartDirectProvisioningAsync());
 
-    [RelayCommand(CanExecute = nameof(CanStartProvisioning))]
-    private Task StartOfflineProvisioningAsync() => RunProvisioningAsync(() => _onboardingService.StartOfflineProvisioningAsync());
+    public bool SupportsOfflineProvisioning => _onboardingService.SupportsOfflineProvisioning;
+
+    private bool CanStartOfflineProvisioning() => SupportsOfflineProvisioning && CanStartProvisioning;
+
+    [RelayCommand(CanExecute = nameof(CanStartOfflineProvisioning))]
+    private Task StartOfflineProvisioningAsync() => SupportsOfflineProvisioning
+        ? RunProvisioningAsync(() => _onboardingService.StartOfflineProvisioningAsync())
+        : Task.CompletedTask;
 
     [RelayCommand]
     private async Task OpenWorkProfileSettingsAsync()
