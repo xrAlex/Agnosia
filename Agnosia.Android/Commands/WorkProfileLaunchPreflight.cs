@@ -67,4 +67,6 @@ internal sealed record WorkProfileLaunchAvailability(
 {
     // A paused work profile can still resolve the command Activity without executing it.
     public string? PausedProfileError => QuietModeEnabled == true ? "WorkProfilePaused" : null;
+
+    public bool CanSynchronizeSettings => CommandTargetResolvable && QuietModeEnabled != true;
 }

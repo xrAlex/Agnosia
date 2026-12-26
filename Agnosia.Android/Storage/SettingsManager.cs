@@ -35,7 +35,7 @@ public sealed class SettingsManager
     public Task<OperationResult> RetryPendingAsync(CancellationToken cancellationToken = default) =>
         _pending.FlushAsync((name, value, token) =>
         {
-            if (!AgnosiaUtilities.HasWorkProfileTarget(_context))
+            if (!WorkProfileLaunchPreflight.ReadAvailability(_context).CanSynchronizeSettings)
                 return Task.FromResult(OperationResult.Failure("Рабочий профиль недоступен."));
             return AndroidProfileCommandGateway.SynchronizeBooleanToWorkProfileAsync(_context, name, value, token);
         }, cancellationToken);

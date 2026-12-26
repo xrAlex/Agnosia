@@ -14,6 +14,7 @@ public sealed class WorkProfileLaunchPreflightTests
     {
         var profile = new WorkProfileLaunchAvailability(true, true, resolvable);
         Assert.Equal("WorkProfilePaused", profile.PausedProfileError);
+        Assert.False(profile.CanSynchronizeSettings);
     }
 
     [Theory]
@@ -25,6 +26,7 @@ public sealed class WorkProfileLaunchPreflightTests
     {
         var profile = new WorkProfileLaunchAvailability(resolvable, quiet, resolvable);
         Assert.Null(profile.PausedProfileError);
+        Assert.Equal(resolvable, profile.CanSynchronizeSettings);
     }
 
     [Theory]
