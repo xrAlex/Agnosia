@@ -372,8 +372,10 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         get
         {
             var items = OnboardingPermissionItems;
-            return items.Count == 0
-                ? "NotChecked"
+            if (items.Count == 0) return "NotChecked";
+            var checkedCount = items.Count(item => !item.IsUnavailable);
+            return checkedCount < items.Count
+                ? $"CheckedCount|{checkedCount}|{items.Count}"
                 : $"GrantedCount|{items.Count(item => item.IsGranted)}|{items.Count}";
         }
     }
@@ -462,19 +464,20 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     public string RiskSummarySupportText => "Приложения которые могут следить за пользователем";
 
-    public bool IsPermissionWarningVisible => OnboardingPermissionItems.Any(item => !item.IsGranted);
+    public bool IsPermissionWarningVisible => MissingPermissionCount > 0;
+
+    private int MissingPermissionCount => OnboardingPermissionItems.Count(item => !item.IsGranted && !item.IsUnavailable);
 
     public string PermissionStateValue
     {
         get
         {
             var items = OnboardingPermissionItems;
-            return $"{items.Count(item => item.IsGranted)}/{items.Count}";
+            return $"{items.Count(item => item.IsGranted)}/{items.Count(item => !item.IsUnavailable)}";
         }
     }
 
-    public string PermissionStateSupportText =>
-        $"Не выданы {OnboardingPermissionItems.Count(item => !item.IsGranted)}";
+    public string PermissionStateSupportText => $"Не выдано {MissingPermissionCount}";
 
     public string LogOutput => _eventLogService.Output;
 

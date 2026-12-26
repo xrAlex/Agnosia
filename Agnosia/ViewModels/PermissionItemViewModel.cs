@@ -11,7 +11,8 @@ public sealed partial class PermissionItemViewModel
     {
         _owner = owner;
         Snapshot = snapshot;
-        RestrictedSettingsHelp = new RestrictedPermissionHelpViewModel(owner, snapshot.Kind, snapshot.IsGranted, snapshot.CanRequest);
+        RestrictedSettingsHelp = new RestrictedPermissionHelpViewModel(
+            owner, IsUnavailable ? null : snapshot.Kind, snapshot.IsGranted, snapshot.CanRequest);
     }
 
     private PermissionSnapshot Snapshot { get; }
@@ -24,13 +25,15 @@ public sealed partial class PermissionItemViewModel
 
     public string ProfileLabel => Snapshot.ProfileLabel;
 
-    public string Description => Snapshot.Description;
+    public string Description => IsUnavailable ? PermissionCatalog.WorkProfileUnavailableDescription : Snapshot.Description;
 
     public bool IsGranted => Snapshot.IsGranted;
 
+    public bool IsUnavailable => PermissionCatalog.IsWorkPermissionUnavailable(Kind, IsGranted, Snapshot.CanRequest);
+
     public bool CanRequest => Snapshot.CanRequest && !Snapshot.IsGranted;
 
-    public string StatusLabel => Snapshot.IsGranted ? Snapshot.GrantedLabel : "ActionRequired";
+    public string StatusLabel => IsGranted ? Snapshot.GrantedLabel : IsUnavailable ? "Unavailable" : "ActionRequired";
 
     public string RequestLabel => Snapshot.IsGranted ? Snapshot.GrantedLabel : Snapshot.RequestLabel;
 

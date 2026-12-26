@@ -76,6 +76,8 @@
 
     <!-- Permissions -->
     <system:String x:Key="String.Permission.ActionRequired">Требуется действие</system:String>
+    <system:String x:Key="String.Permission.Unavailable">Недоступно</system:String>
+    <system:String x:Key="String.Permission.CheckedCount">Проверено {0} из {1}</system:String>
     <system:String x:Key="String.Permission.NotChecked">Разрешения еще не проверялись.</system:String>
     <system:String x:Key="String.Permission.GrantedCount">Выдано: {0} / {1}</system:String>
 

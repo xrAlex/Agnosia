@@ -2,6 +2,13 @@ namespace Agnosia.Models;
 
 internal static class PermissionCatalog
 {
+    public const string WorkProfileUnavailableDescription =
+        "Рабочий профиль недоступен. Включите рабочие приложения в Android и вернитесь в Agnosia.";
+
+    public static bool IsWorkPermissionUnavailable(PermissionKind? kind, bool isGranted, bool canRequest) =>
+        !isGranted && !canRequest &&
+        kind is PermissionKind.UsageStats or PermissionKind.PackageInstall or PermissionKind.WorkAllFiles;
+
     private static readonly IReadOnlyDictionary<PermissionKind, PermissionDefinition> Definitions =
         new Dictionary<PermissionKind, PermissionDefinition>
         {

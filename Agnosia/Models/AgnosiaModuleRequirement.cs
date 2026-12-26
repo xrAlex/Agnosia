@@ -8,6 +8,8 @@ public sealed record AgnosiaModuleRequirement
     public PermissionKind? PermissionKind { get; }
     public string ActionLabel { get; }
     public bool CanRequest { get; }
+    internal bool IsWorkPermissionUnavailable =>
+        PermissionCatalog.IsWorkPermissionUnavailable(PermissionKind, IsSatisfied, CanRequest);
 
     internal AgnosiaModuleRequirement(
         string title,

@@ -8,6 +8,50 @@ namespace Agnosia.Unit.ViewModels;
 
 public sealed class PermissionItemViewModelTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Pausing_work_apps_does_not_turn_unchecked_permissions_into_denials(bool notificationsGranted)
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(workProfileAvailable: false,
+                workProfileState: WorkProfileStateKind.Unavailable),
+            Permissions =
+            [
+                TestSnapshots.Permission(PermissionKind.Notifications, notificationsGranted, !notificationsGranted),
+                TestSnapshots.Permission(PermissionKind.UsageStats, false, false),
+                TestSnapshots.Permission(PermissionKind.PackageInstall, false, false)
+            ]
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+
+        Assert.False(owner.AreOnboardingPermissionsGranted);
+        Assert.Equal("CheckedCount|1|3", owner.PermissionSummary);
+        Assert.Equal(owner.PermissionSummary, owner.OnboardingPermissionSummary);
+        Assert.Equal(!notificationsGranted, owner.IsPermissionWarningVisible);
+        Assert.Equal(notificationsGranted ? "1/1" : "0/1", owner.PermissionStateValue);
+        Assert.Equal(notificationsGranted ? "Не выдано 0" : "Не выдано 1", owner.PermissionStateSupportText);
+        var personal = owner.PermissionItems.Single(item => item.Kind == PermissionKind.Notifications);
+        Assert.Equal(notificationsGranted ? "Granted" : "ActionRequired", personal.StatusLabel);
+        Assert.Equal(!notificationsGranted, personal.RequestCommand.CanExecute(null));
+        foreach (var item in owner.PermissionItems.Where(item => item.Kind != PermissionKind.Notifications))
+        {
+            Assert.Equal("Unavailable", item.StatusLabel);
+            Assert.Contains("профиль", item.Description);
+            Assert.False(item.RestrictedSettingsHelp.IsVisible);
+            Assert.False(item.RequestCommand.CanExecute(null));
+        }
+
+        services.DashboardProfile = TestSnapshots.Dashboard();
+        services.Permissions = TestSnapshots.RequiredOnboardingPermissions(granted: true);
+        await owner.RefreshCommand.ExecuteAsync(null);
+        Assert.True(owner.AreOnboardingPermissionsGranted);
+        Assert.Equal("GrantedCount|3|3", owner.PermissionSummary);
+        Assert.False(owner.IsPermissionWarningVisible);
+    }
+
     [Fact]
     public async Task File_shuttle_respects_work_profile_permission_availability_and_allows_personal_requests()
     {
@@ -47,15 +91,18 @@ public sealed class PermissionItemViewModelTests
     }
 
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public void Module_help_cannot_start_a_disabled_permission_request(bool granted, bool canRequest)
+    [InlineData(PermissionKind.Overlay, true, true, false)]
+    [InlineData(PermissionKind.Overlay, false, false, true)]
+    [InlineData(PermissionKind.UsageStats, false, false, false)]
+    public void Module_help_cannot_start_a_disabled_permission_request(
+        PermissionKind kind, bool granted, bool canRequest, bool helpVisible)
     {
         var requirement = AgnosiaModuleRequirementFactory.FromPermission(
-            TestSnapshots.Permission(PermissionKind.Overlay, granted, canRequest));
+            TestSnapshots.Permission(kind, granted, canRequest));
         var item = new AgnosiaModuleRequirementViewModel(TestWorkspaceFactory.Create(), requirement);
 
         Assert.False(item.CanRequest);
+        Assert.Equal(helpVisible, item.RestrictedSettingsHelp.IsVisible);
         Assert.False(item.RestrictedSettingsHelp.OpenSettingsCommand.CanExecute(null));
     }
 
