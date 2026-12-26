@@ -1,6 +1,6 @@
 using Android.App.Job;
 using Android.Content;
-using Android.OS;
+using PersistableBundle = Android.OS.PersistableBundle;
 using JavaClass = Java.Lang.Class;
 using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
 
@@ -15,6 +15,8 @@ public sealed class LockFreezeCleanupJobService : JobService
     private const string LogTag = "AgnosiaLockFreezeJob";
     private const string ExtraTrigger = "trigger";
     private const int JobId = 0x57C33;
+    private readonly Lock _jobSync = new();
+    private CancellationTokenSource? _runningJob;
 
     public static string Schedule(Context context, string trigger)
     {
@@ -67,8 +69,17 @@ public sealed class LockFreezeCleanupJobService : JobService
         try
         {
             AgnosiaRuntime.Initialize(context);
-            var result = TryCompletePersistedSession(context, "android_startup");
-            Log.Info(LogTag, $"Lock-freeze startup safety net result={result}.");
+            // The activity may be needed by a launch holding the gate. Do not block its UI thread.
+            if (!HiddenAppSessionConcurrency.TryEnterOperation(out var operation))
+            {
+                Schedule(context, "android_startup");
+                return;
+            }
+            using (operation)
+            {
+                var result = TryCompletePersistedSessionUnderGate(context);
+                Log.Info(LogTag, $"Lock-freeze startup safety net result={result}.");
+            }
         }
         catch (Exception exception)
         {
@@ -79,17 +90,46 @@ public sealed class LockFreezeCleanupJobService : JobService
     public override bool OnStartJob(JobParameters? parameters)
     {
         var trigger = parameters?.Extras.GetString(ExtraTrigger) ?? "job";
-        _ = Task.Run(() =>
+        var job = new CancellationTokenSource();
+        lock (_jobSync)
         {
+            _runningJob?.Cancel();
+            _runningJob = job;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            var retry = true;
             try
             {
                 AgnosiaRuntime.Initialize(this);
-                var result = TryCompletePersistedSession(this, trigger);
+                // A launch reservation can roll back to a previous boot's session.
+                // Read both display and session state only once that operation has settled.
+                using var operation = await HiddenAppSessionConcurrency.EnterOperationAsync(job.Token).ConfigureAwait(false);
+                job.Token.ThrowIfCancellationRequested();
+                var result = TryCompletePersistedSessionUnderGate(this, job.Token);
+                retry = result == "failed";
                 Log.Info(LogTag, $"Lock-freeze cleanup job completed. trigger={trigger}; result={result}.");
+            }
+            catch (OperationCanceledException) when (job.IsCancellationRequested)
+            {
+                // Android stopped or superseded this job while it was waiting for a launch.
+            }
+            catch (Exception exception)
+            {
+                Log.Warn(LogTag, $"Lock-freeze cleanup job failed. trigger={trigger}; error={exception}");
             }
             finally
             {
-                if (parameters is not null) JobFinished(parameters, false);
+                lock (_jobSync)
+                {
+                    if (_runningJob == job)
+                    {
+                        _runningJob = null;
+                        if (parameters is not null) JobFinished(parameters, retry);
+                    }
+                }
+                job.Dispose();
             }
         });
         return true;
@@ -97,17 +137,30 @@ public sealed class LockFreezeCleanupJobService : JobService
 
     public override bool OnStopJob(JobParameters? parameters)
     {
+        lock (_jobSync)
+        {
+            _runningJob?.Cancel();
+            _runningJob = null;
+        }
         Log.Info(LogTag, "Lock-freeze cleanup job stopped by Android.");
-        return false;
+        return true;
     }
 
-    private static string TryCompletePersistedSession(Context context, string trigger)
+    private static string TryCompletePersistedSessionUnderGate(Context context, CancellationToken cancellationToken = default)
     {
         if (!AgnosiaUtilities.IsProfileOwner(context)) return "skipped_not_profile_owner";
         if (!HiddenAppSessionMonitorService.HasPersistedSessionForScreenLock()) return "skipped_no_session";
-        if (AndroidSystemApi.GetPowerManager(context)?.IsInteractive != false) return "skipped_interactive";
+        // BOOT_COMPLETED may arrive after unlock, even after another app has launched.
+        // Only a screen lock may complete sessions from the current boot.
+        int? beforeBoot = null;
+        if (AndroidSystemApi.GetPowerManager(context)?.IsInteractive != false)
+        {
+            beforeBoot = HiddenAppSessionMonitorService.ReadBootCount(context);
+            if (!HiddenAppSessionMonitorService.HasPersistedSessionsFromEarlierBoot(beforeBoot.Value))
+                return "skipped_interactive";
+        }
 
-        return HiddenAppSessionMonitorService.CompletePersistedSessionForScreenLock(context)
+        return HiddenAppSessionMonitorService.CompletePersistedSessionsUnderGate(context, beforeBoot, cancellationToken)
             ? "completed"
             : "failed";
     }

@@ -12,7 +12,8 @@ public sealed class HiddenAppSessionStoreCodecTests
     {
         var active = CreateSession("session-active", "com.example.active", 41) with
         {
-            ParentCallbackLaunchId = "launch-active"
+            ParentCallbackLaunchId = "launch-active",
+            BootCount = 77
         };
         var pendingSession = CreateSession("session-pending", "com.example.pending", 42);
         var expectedPending = new HiddenAppPendingHideState(
@@ -84,6 +85,28 @@ public sealed class HiddenAppSessionStoreCodecTests
     }
 
     [Fact]
+    public void Store_without_boot_count_does_not_treat_an_active_session_as_stale()
+    {
+        const string payload = """
+                               {
+                                 "Version": 3,
+                                 "ActiveSession": {
+                                   "SessionId": "running",
+                                   "PackageName": "com.example.running",
+                                   "DisplayName": "Running",
+                                   "TaskId": 40
+                                 },
+                                 "PendingHides": [],
+                                 "PendingParentNotifications": []
+                               }
+                               """;
+
+        Assert.True(HiddenAppSessionStoreCodec.TryDeserialize(payload, out var state));
+        Assert.False(state.HasSessionsFromEarlierBoot(7));
+        Assert.Same(state, state.PrepareForCleanup(DateTimeOffset.UtcNow, 7));
+    }
+
+    [Fact]
     public void Version_one_store_is_migrated()
     {
         const string versionOne = """
@@ -151,6 +174,7 @@ public sealed class HiddenAppSessionStoreCodecTests
         Assert.Equal(expected.DisplayName, actual.DisplayName);
         Assert.Equal(expected.TaskId, actual.TaskId);
         Assert.Equal(expected.StartedAtUnixTimeMilliseconds, actual.StartedAtUnixTimeMilliseconds);
+        Assert.Equal(expected.BootCount, actual.BootCount);
         Assert.Equal(expected.ParentCallbackLaunchId, actual.ParentCallbackLaunchId);
         Assert.Equal(expected.LaunchResult?.Stage, actual.LaunchResult?.Stage);
         Assert.Equal(expected.LaunchResult?.Message, actual.LaunchResult?.Message);

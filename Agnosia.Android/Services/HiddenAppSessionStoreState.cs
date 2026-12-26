@@ -12,6 +12,9 @@ internal sealed partial record HiddenAppSessionState(
 {
     public string? ParentCallbackLaunchId { get; init; }
     public HiddenAppSessionState? PreviousSession { get; init; }
+    public int? BootCount { get; init; }
+
+    public bool IsFromEarlierBoot(int currentBootCount) => BootCount is >= 0 && BootCount < currentBootCount;
 
     public static HiddenAppSessionState Create(
         string packageName,
@@ -57,6 +60,7 @@ internal sealed record HiddenAppSessionStoreState(
     public const int CurrentVersion = 3;
     public const string SessionReplacedReason = "session_replaced";
     public const string ScreenLockPersistedReason = "screen_lock_persisted_session";
+    public const string RebootReason = "device_rebooted";
     public const string TemporaryPolicyVisibilityReason = "temporary_policy_visibility";
 
     public static HiddenAppSessionStoreState Empty { get; } = new(null, [], []);
@@ -168,11 +172,16 @@ internal sealed record HiddenAppSessionStoreState(
         };
     }
 
-    public HiddenAppSessionStoreState PrepareForScreenLock(DateTimeOffset now)
+    public bool HasSessionsFromEarlierBoot(int currentBootCount) =>
+        ActiveSession?.IsFromEarlierBoot(currentBootCount) == true
+        || PendingHides.Any(pending => pending.Session.IsFromEarlierBoot(currentBootCount));
+
+    public HiddenAppSessionStoreState PrepareForCleanup(DateTimeOffset now, int? beforeBoot = null)
     {
-        return ActiveSession is not { } active
-            ? this
-            : BeginCompletion(active.SessionId, ScreenLockPersistedReason, now);
+        if (ActiveSession is not { } active) return this;
+        if (beforeBoot is { } boot && !active.IsFromEarlierBoot(boot)) return this;
+
+        return BeginCompletion(active.SessionId, beforeBoot is null ? ScreenLockPersistedReason : RebootReason, now);
     }
 
     public HiddenAppSessionStoreState RecordHideFailure(string sessionId, DateTimeOffset now)

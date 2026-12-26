@@ -73,40 +73,41 @@ public sealed partial class HiddenAppSessionMonitorService : Service
     {
         try
         {
-            return CompletePersistedSessionForScreenLockCore(context);
+            if (!HiddenAppSessionConcurrency.TryEnterOperation(out var operation))
+            {
+                UpdatePersistedState(state => state.PrepareForCleanup(DateTimeOffset.UtcNow));
+                Log.Info(LogTag, "Screen-lock completion deferred while another hidden-app package operation is active.");
+                EnsurePendingHideRetryRunning(context);
+                return false;
+            }
+
+            using (operation) return CompletePersistedSessionsUnderGate(context, beforeBoot: null);
         }
         catch (Exception exception)
         {
-            Log.Warn(LogTag, $"Failed to complete persisted hidden-app sessions on screen lock: {exception}");
+            Log.Warn(LogTag, $"Failed to complete persisted hidden-app sessions: {exception}");
             EnsurePendingHideRetryRunning(context);
             return false;
         }
     }
 
-    private static bool CompletePersistedSessionForScreenLockCore(Context context)
+    internal static bool CompletePersistedSessionsUnderGate(
+        Context context, int? beforeBoot, CancellationToken cancellationToken = default)
     {
-        if (!HiddenAppSessionConcurrency.TryEnterOperation(out var operation))
-        {
-            UpdatePersistedState(state => state.PrepareForScreenLock(DateTimeOffset.UtcNow));
-            Log.Info(LogTag,
-                "Screen-lock completion deferred while another hidden-app package operation is active.");
-            EnsurePendingHideRetryRunning(context);
-            return false;
-        }
-
-        using (operation)
-        {
         if (!TryLoadPersistedState(out var state) || state.IsEmpty)
         {
-            Log.Info(LogTag, "No persisted hidden-app session to complete on screen lock.");
+            Log.Info(LogTag, "No persisted hidden-app session to complete.");
             return false;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var now = DateTimeOffset.UtcNow;
-        state = UpdatePersistedState(current => current.PrepareForScreenLock(now));
+        state = UpdatePersistedState(current => current.PrepareForCleanup(now, beforeBoot));
         ComponentName? admin = null;
         foreach (var pending in state.PendingHides.ToArray())
         {
+            if (beforeBoot is { } boot && !pending.Session.IsFromEarlierBoot(boot)) continue;
+            cancellationToken.ThrowIfCancellationRequested();
             var outcome = TryHidePackage(context, pending, ref admin);
             state = UpdatePersistedState(current => outcome == HiddenAppHideAttemptResult.Failed
                 ? current.RecordHideFailure(pending.Session.SessionId, DateTimeOffset.UtcNow)
@@ -114,19 +115,18 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             if (outcome != HiddenAppHideAttemptResult.Failed)
             {
                 var launchResult = GetSessionLaunchResult(pending.Session)
-                    .WithStage(AndroidAppLaunchStage.PackageRehidden, HiddenAppSessionStoreState.ScreenLockPersistedReason);
+                    .WithStage(AndroidAppLaunchStage.PackageRehidden, pending.Reason);
                 launchResult.Log(LogTag);
             }
         }
 
-        if (state.PendingHides.Length > 0)
+        if (beforeBoot is { } count ? state.HasSessionsFromEarlierBoot(count) : state.PendingHides.Length > 0)
         {
             EnsurePendingHideRetryRunning(context);
             return false;
         }
 
         return true;
-        }
     }
 
     public static bool EnsurePendingHideRetryRunning(Context context)
@@ -211,10 +211,11 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         lock (_sync)
         {
             _storeState = UpdatePersistedState(current =>
-                current.ActiveSession is { } reserved
-                && string.Equals(reserved.SessionId, session.SessionId, StringComparison.Ordinal)
-                    ? current.StartOrReplace(session with { PreviousSession = null }, DateTimeOffset.UtcNow)
-                    : current);
+            {
+                if (current.ActiveSession is not { } reserved || !Matches(reserved, session)) return current;
+                session = session with { BootCount = reserved.BootCount, PreviousSession = null };
+                return current.StartOrReplace(session, DateTimeOffset.UtcNow);
+            });
             accepted = _storeState.ActiveSession is not null && Matches(_storeState.ActiveSession, session);
             if (!accepted)
             {

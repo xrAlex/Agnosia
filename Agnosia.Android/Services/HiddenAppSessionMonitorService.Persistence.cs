@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Android.Content;
+using Android.Provider;
 using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
 
 namespace Agnosia.Android.Services;
@@ -39,9 +40,24 @@ public sealed partial class HiddenAppSessionMonitorService
                 WorkVpnRecoveryAlarm.RequestImmediateDelivery(context, packageName, launchId);
     }
 
-    public static bool HasPersistedSessionForScreenLock()
+    internal static int ReadBootCount(Context context)
     {
-        return TryLoadPersistedState(out var state) && !state.IsEmpty;
+        try
+        {
+            return Settings.Global.GetInt(context.ContentResolver, Settings.Global.BootCount, -1);
+        }
+        catch (Exception exception)
+        {
+            Log.Warn(LogTag, $"Could not read Android boot count: {exception.Message}");
+            return -1;
+        }
+    }
+
+    public static bool HasPersistedSessionForScreenLock() => TryLoadPersistedState(out _);
+
+    internal static bool HasPersistedSessionsFromEarlierBoot(int bootCount)
+    {
+        return TryLoadPersistedState(out var state) && state.HasSessionsFromEarlierBoot(bootCount);
     }
 
     internal static string? GetPersistedLaunchId(string packageName)
@@ -114,9 +130,10 @@ public sealed partial class HiddenAppSessionMonitorService
                 launchResult)
             with
             {
+                BootCount = ReadBootCount(context),
                 ParentFrozenCallback = parentFrozenCallback,
                 ParentCallbackLaunchId = parentCallbackLaunchId
-        };
+            };
         UpdatePersistedState(state =>
         {
             session = session with { PreviousSession = state.ActiveSession is { } previous
@@ -149,7 +166,7 @@ public sealed partial class HiddenAppSessionMonitorService
             displayName,
             0,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-            AndroidAppLaunchResult.CommandReceived(packageName, displayName));
+            AndroidAppLaunchResult.CommandReceived(packageName, displayName)) with { BootCount = ReadBootCount(context) };
         UpdatePersistedState(state => state.ReservePendingHide(
             session,
             HiddenAppSessionStoreState.TemporaryPolicyVisibilityReason,

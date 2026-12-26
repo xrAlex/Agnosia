@@ -33,7 +33,7 @@ public sealed class HiddenAppSessionStoreStateTests
         var visible = state.CompletePackage(session.PackageName, "isolation_disabled", Now);
 
         Assert.False(visible.RequiresPackageMonitoring);
-        Assert.Empty(visible.PrepareForScreenLock(Now).GetPackagesAwaitingHide());
+        Assert.Empty(visible.PrepareForCleanup(Now).GetPackagesAwaitingHide());
         var notification = Assert.Single(visible.PendingParentNotifications);
         Assert.Equal("isolation_disabled", notification.Reason);
         Assert.Equal("launch", notification.Session.ParentCallbackLaunchId);
@@ -377,13 +377,88 @@ public sealed class HiddenAppSessionStoreStateTests
     }
 
     [Fact]
+    public void Boot_cleanup_hides_an_earlier_session_and_preserves_the_parent_callback()
+    {
+        var old = CreateSession("old", "com.example.active") with { BootCount = 3, ParentCallbackLaunchId = "launch" };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(old, Now);
+
+        Assert.True(state.HasSessionsFromEarlierBoot(4));
+        var prepared = state.PrepareForCleanup(Now, beforeBoot: 4);
+        Assert.Null(prepared.ActiveSession);
+        var pending = Assert.Single(prepared.PendingHides);
+        Assert.Equal(HiddenAppSessionStoreState.RebootReason, pending.Reason);
+        Assert.True(prepared.HasSessionsFromEarlierBoot(4));
+
+        var completed = prepared.ConfirmHidden(old.SessionId, Now);
+        Assert.False(completed.HasSessionsFromEarlierBoot(4));
+        Assert.True(completed.HasCompletedLaunch(old.PackageName, "launch"));
+    }
+
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(5, 4)]
+    [InlineData(-1, 4)]
+    [InlineData(4, -1)]
+    public void Interactive_startup_skips_current_or_unknown_boot_sessions(int sessionBoot, int currentBoot)
+    {
+        var session = CreateSession("session", "com.example.active") with { BootCount = sessionBoot };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(session, Now);
+
+        Assert.False(state.HasSessionsFromEarlierBoot(currentBoot));
+        Assert.Same(state, state.PrepareForCleanup(Now, currentBoot));
+        Assert.Null(state.PrepareForCleanup(Now).ActiveSession);
+    }
+
+    [Fact]
+    public void Delayed_boot_cleanup_does_not_hide_a_relaunched_or_manually_released_app()
+    {
+        var old = CreateSession("old", "com.example.active") with { BootCount = 3 };
+        var current = CreateSession("new", old.PackageName) with { BootCount = 4 };
+        var pending = HiddenAppSessionStoreState.Empty.StartOrReplace(old, Now).PrepareForCleanup(Now, 4);
+
+        var relaunched = pending.StartOrReplace(current, Now).PrepareForCleanup(Now, 4);
+        Assert.Same(current, relaunched.ActiveSession);
+        Assert.Empty(relaunched.PendingHides);
+        var released = pending.CompletePackage(old.PackageName, "isolation_disabled", Now);
+        Assert.True(released.PrepareForCleanup(Now, 4).IsEmpty);
+    }
+
+    [Fact]
+    public void Boot_cleanup_sees_the_previous_session_after_a_failed_relaunch_rolls_back()
+    {
+        var old = CreateSession("old", "com.example.active") with { BootCount = 3 };
+        var reservation = CreateSession("new", old.PackageName) with { BootCount = 4, PreviousSession = old };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(old, Now).StartOrReplace(reservation, Now);
+
+        var restored = state.CancelActive(reservation.SessionId);
+        Assert.True(restored.HasSessionsFromEarlierBoot(4));
+        var prepared = restored.PrepareForCleanup(Now, beforeBoot: 4);
+        Assert.Equal(old, Assert.Single(prepared.PendingHides).Session);
+        Assert.Null(prepared.ActiveSession);
+    }
+
+    [Fact]
+    public void Boot_cleanup_preserves_a_new_active_session_when_an_older_package_still_needs_hiding()
+    {
+        var old = CreateSession("old", "com.example.old") with { BootCount = 3 };
+        var current = CreateSession("new", "com.example.active") with { BootCount = 4 };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(old, Now).StartOrReplace(current, Now);
+
+        Assert.True(state.HasSessionsFromEarlierBoot(4));
+        var prepared = state.PrepareForCleanup(Now, 4);
+        Assert.Same(current, prepared.ActiveSession);
+        Assert.Equal(old, Assert.Single(prepared.PendingHides).Session);
+        Assert.False(prepared.ConfirmHidden(old.SessionId, Now).HasSessionsFromEarlierBoot(4));
+    }
+
+    [Fact]
     public void PrepareForScreenLock_moves_active_to_pending_without_dropping_existing_pending()
     {
         var active = CreateSession("session-active", "com.example.active");
         var pending = CreatePending("session-pending", "com.example.pending");
         var state = new HiddenAppSessionStoreState(active, [pending], []);
 
-        var prepared = state.PrepareForScreenLock(Now);
+        var prepared = state.PrepareForCleanup(Now);
 
         Assert.Null(prepared.ActiveSession);
         Assert.Equal(2, prepared.PendingHides.Length);
