@@ -95,11 +95,11 @@ public partial class DashboardWorkspaceViewModel
             {
                 if (!IsCurrentInventoryLoad(generation, inventoryCancellation)) return;
 
+                StatusMessage = ResolveExceptionMessage(ex, "LoadAppsFailed");
                 HasLoadedInventory = true;
                 LastInventoryLoadSucceeded = false;
                 IsInventoryLoading = false;
                 StatusIsError = true;
-                StatusMessage = ResolveExceptionMessage(ex, "LoadAppsFailed");
             }, DispatcherPriority.Background);
         }
         finally

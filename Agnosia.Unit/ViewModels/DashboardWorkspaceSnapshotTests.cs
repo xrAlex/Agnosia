@@ -351,25 +351,52 @@ public sealed class DashboardWorkspaceSnapshotTests
         };
         var viewModel = TestWorkspaceFactory.Create(services);
         await viewModel.EnsureInitializedAsync();
-        await AsyncAssert.EventuallyAsync(() => viewModel.WorkAppsCount == 1,
+        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory
+                                               && viewModel.WorkAppsCount == 1
+                                               && viewModel.StatusMessage == "Updated",
             "The initial work inventory should be available.");
         var inventory = new TaskCompletionSource<DashboardAppInventorySnapshot>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         services.LoadAppInventoryHandler = (_, cancellation) => inventory.Task.WaitAsync(cancellation);
-        var statuses = new List<string>();
+        var statuses = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var errorMessage = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         viewModel.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(viewModel.StatusMessage)) statuses.Add(viewModel.StatusMessage);
+            if (args.PropertyName == nameof(viewModel.StatusMessage)) statuses.Enqueue(viewModel.StatusMessage);
+            if (args.PropertyName == nameof(viewModel.StatusIsError) && viewModel.StatusIsError)
+                errorMessage.TrySetResult(viewModel.StatusMessage);
         };
 
         await viewModel.RefreshCommand.ExecuteAsync(null);
         inventory.SetException(new InvalidOperationException("Work inventory unavailable."));
-        await AsyncAssert.EventuallyAsync(() => viewModel.StatusIsError,
-            "The inventory failure should be reported.");
 
+        Assert.Equal("LoadAppsFailed",
+            await errorMessage.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
         Assert.Equal("LoadAppsFailed", viewModel.StatusMessage);
         Assert.Equal(1, viewModel.WorkAppsCount);
         Assert.DoesNotContain("Updated", statuses);
+    }
+
+    [Fact]
+    public async Task A_failed_dashboard_read_publishes_the_error_message_before_the_error_notification()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            LoadModulesHandler = _ => throw new InvalidOperationException("No response.")
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        string? messageAtFailure = null;
+        viewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(viewModel.StatusIsError) && viewModel.StatusIsError)
+                messageAtFailure = viewModel.StatusMessage;
+        };
+
+        await viewModel.EnsureInitializedAsync();
+
+        Assert.Equal("UpdateState", messageAtFailure);
+        Assert.Equal("Error", viewModel.OverallStatusCaption);
     }
 
     [Fact]

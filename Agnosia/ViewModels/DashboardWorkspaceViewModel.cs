@@ -796,11 +796,11 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         {
             await InvokeOnUiThreadActionAsync(() =>
             {
+                StatusMessage = ResolveExceptionMessage(ex, "UpdateState");
                 HasLoadedSnapshot = true;
                 HasLoadedInventory = true;
                 LastInventoryLoadSucceeded = false;
                 StatusIsError = true;
-                StatusMessage = ResolveExceptionMessage(ex, "UpdateState");
                 IsInventoryLoading = false;
             }, DispatcherPriority.Background).ConfigureAwait(false);
         }
