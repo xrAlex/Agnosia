@@ -1,11 +1,51 @@
 using Agnosia.Android.Api.Commands;
 using Agnosia.Android.Commands;
+using Agnosia.Models;
 using Xunit;
 
 namespace Agnosia.Unit.Android.Commands;
 
 public sealed class WorkProfileLaunchPreflightTests
 {
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, null, true)]
+    [InlineData(false, true, true)]
+    [InlineData(false, false, false)]
+    public void Launch_plan_distinguishes_temporarily_visible_from_unfrozen(
+        bool hidden, bool? awaitingHide, bool expectedIsolation)
+    {
+        var snapshot = new PackageStateSnapshot(OperationResult.Success("ok"), true, hidden,
+            "previous-callback", false, awaitingHide);
+
+        var plan = WorkAppLaunchPlan.FromSnapshot(snapshot);
+
+        Assert.True(plan.Result.Succeeded);
+        Assert.Equal(expectedIsolation, plan.Isolated);
+        Assert.True(WorkAppLaunchPlan.MatchesCurrentPolicy(!plan.Isolated, hidden, awaitingHide == true));
+    }
+
+    [Fact]
+    public void Incomplete_or_failed_state_query_cannot_authorize_a_launch()
+    {
+        var unknown = new PackageStateSnapshot(OperationResult.Success("ok"), true, false, null, false);
+
+        Assert.False(WorkAppLaunchPlan.FromSnapshot(unknown).Result.Succeeded);
+        Assert.False(WorkAppLaunchPlan.FromSnapshot(unknown with { Installed = false, AwaitingHide = false }).Result.Succeeded);
+        Assert.False(WorkAppLaunchPlan.FromSnapshot(unknown with
+            { Result = OperationResult.Failure("offline"), Hidden = true }).Result.Succeeded);
+    }
+
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    public void Work_profile_rejects_a_launch_if_isolation_changed_during_dispatch(
+        bool direct, bool hidden, bool awaitingHide)
+    {
+        Assert.False(WorkAppLaunchPlan.MatchesCurrentPolicy(direct, hidden, awaitingHide));
+    }
+
     public static TheoryData<bool, bool?, bool, AndroidAppLaunchIssueKind> BlockedProfiles => new()
     {
         {

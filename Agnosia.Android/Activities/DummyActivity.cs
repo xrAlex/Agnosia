@@ -506,6 +506,8 @@ public sealed partial class DummyActivity : Activity
             launchRequest.PutExtra("packageName", packageName);
             if (!string.IsNullOrWhiteSpace(displayName)) launchRequest.PutExtra("displayName", displayName);
             launchRequest.PutExtra(AndroidCommandContract.ExtraIsSystem, isSystem);
+            launchRequest.PutExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation,
+                intent?.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false) == true);
 
             if (!AgnosiaUtilities.TryTransferToProfileAndStartActivity(
                     this,
@@ -536,6 +538,8 @@ public sealed partial class DummyActivity : Activity
             }
 
             var proxyIntent = HiddenAppShortcutManager.CreateInternalLaunchIntent(packageName, label: displayName);
+            proxyIntent.PutExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation,
+                intent?.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false) == true);
             if (AndroidIntentExtras.ReadPendingIntent(Intent, AndroidCommandContract.ExtraLaunchAcknowledgement) is { } acknowledgement)
                 proxyIntent.PutExtra(AndroidCommandContract.ExtraLaunchAcknowledgement, acknowledgement);
             if (AndroidIntentExtras.ReadParentFrozenCallback(Intent) is { } parentFrozenCallback)

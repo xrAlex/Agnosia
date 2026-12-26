@@ -274,10 +274,19 @@ internal sealed class AndroidAppCommandCoordinator(
                 : OperationResult.Failure(error ?? "Android не смог открыть это приложение.");
         }
 
-        if (app.IsSystem)
+        var availability = WorkProfileLaunchPreflight.TryCreateFailure(activity,
+            AndroidAppLaunchResult.CommandReceived(app.PackageName, app.Label));
+        if (availability is not null) return availability.ToOperationResult();
+
+        var plan = app.IsSystem
+            ? WorkAppLaunchPlan.Direct
+            : await WorkProfileLaunchPreflight.ReadLaunchPlanAsync(commandCenter, app.PackageName, cancellationToken)
+                .ConfigureAwait(false);
+        if (!plan.Result.Succeeded) return plan.Result;
+        if (!plan.Isolated)
         {
             var launchId = Guid.NewGuid().ToString("N");
-            var intent = CreateWorkLaunchIntent(app, launchId);
+            var intent = CreateWorkLaunchIntent(app, launchId, isolated: false);
             var preflight = commandRunner.PreflightWorkLaunch(intent);
             return !preflight.Succeeded
                 ? preflight
@@ -290,7 +299,7 @@ internal sealed class AndroidAppCommandCoordinator(
                 app.PackageName,
                 (scope, token) =>
                 {
-                    var intent = CreateWorkLaunchIntent(app, scope.LaunchId);
+                    var intent = CreateWorkLaunchIntent(app, scope.LaunchId, isolated: true);
                     return WorkLaunchVpnTransaction.ExecuteAsync(
                         _ => Task.FromResult(commandRunner.PreflightWorkLaunch(intent) is { Succeeded: false } failure
                             ? failure : AndroidVpnAutomationApi.CheckRestoreBeforeTakeover(activity)),
@@ -355,13 +364,17 @@ internal sealed class AndroidAppCommandCoordinator(
             cancellationToken);
     }
 
-    private Intent CreateWorkLaunchIntent(AppSnapshot app, string? launchId)
+    private Intent CreateWorkLaunchIntent(AppSnapshot app, string? launchId, bool isolated)
     {
         var intent = new Intent(AgnosiaActions.UnfreezeAndLaunch);
         intent.PutExtra(AndroidCommandContract.ExtraLaunchPackageName, app.PackageName);
         intent.PutExtra(AndroidCommandContract.ExtraLaunchDisplayName, app.Label);
         intent.PutExtra(AndroidCommandContract.ExtraIsSystem, app.IsSystem);
-        if (app.IsSystem) return intent;
+        if (!isolated)
+        {
+            intent.PutExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, true);
+            return intent;
+        }
         if (string.IsNullOrWhiteSpace(launchId))
             throw new InvalidOperationException("A VPN restore launch identity is required.");
 

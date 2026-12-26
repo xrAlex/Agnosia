@@ -20,8 +20,7 @@ public sealed class VpnRestoreRecoveryActivity : Activity, IAndroidActivityHost
 {
     private const string LogTag = "AgnosiaVpnRecovery";
     private CancellationTokenSource? _flowCancellation;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, TaskCompletionSource<AndroidActivityResult>> _queries = new();
-    private int _nextQueryCode = 8200;
+    private StandaloneActivityCommandHost _commands = null!;
     internal static IAndroidActivityHost? CurrentHost { get; private set; }
 
     Activity IAndroidActivityHost.CurrentActivity => this;
@@ -33,44 +32,23 @@ public sealed class VpnRestoreRecoveryActivity : Activity, IAndroidActivityHost
     void IAndroidActivityHost.ShowVpnGuardOverlay() => OverlayVpnService.ShowOverlay(this);
     void IAndroidActivityHost.HideVpnGuardOverlay() => OverlayVpnService.HideOverlay(this);
 
-    async Task<AndroidActivityResult> IAndroidActivityHost.StartForResultAsync(Intent intent, CancellationToken token,
-        Action? beforeStart)
-    {
-        var requestCode = Interlocked.Increment(ref _nextQueryCode);
-        var completion = new TaskCompletionSource<AndroidActivityResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _queries[requestCode] = completion;
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token,
-            _flowCancellation?.Token ?? CancellationToken.None);
-        try
-        {
-            RunOnUiThread(() =>
-            {
-                try
-                {
-                    linked.Token.ThrowIfCancellationRequested();
-                    beforeStart?.Invoke();
-                    StartActivityForResult(intent, requestCode);
-                }
-                catch (Exception exception) { completion.TrySetException(exception); }
-            });
-            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(30), linked.Token).ConfigureAwait(false);
-        }
-        finally { _queries.TryRemove(requestCode, out _); }
-    }
+    Task<AndroidActivityResult> IAndroidActivityHost.StartForResultAsync(Intent intent, CancellationToken token,
+        Action? beforeStart) => _commands.StartForResultAsync(intent, token, beforeStart);
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
-        if (_queries.TryRemove(requestCode, out var completion))
-            completion.TrySetResult(new AndroidActivityResult(resultCode, data));
+        _commands.OnActivityResult(requestCode, resultCode, data);
     }
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
         AgnosiaRuntime.Initialize(this);
-        CurrentHost = this;
         _flowCancellation = new CancellationTokenSource();
+        var lifetime = _flowCancellation.Token;
+        _commands = new StandaloneActivityCommandHost(this, () => lifetime);
+        CurrentHost = this;
         _ = RecoverAsync(_flowCancellation.Token);
     }
 

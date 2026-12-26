@@ -12,6 +12,7 @@ public static class AndroidCommandContract
     public const string ExtraRevokeWithoutPolicy = "revoke_without_policy";
     public const string ExtraOpenAppDetailsSettings = "open_app_details_settings";
     public const string ExtraIsSystem = "is_system";
+    public const string ExtraLaunchWithoutIsolation = "launch_without_isolation";
     public const string ExtraApk = "apk";
     public const string ExtraSplitApks = "split_apks";
     public const string ExtraReuseExistingWorkCopy = "reuse_existing_work_copy";

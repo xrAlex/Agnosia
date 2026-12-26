@@ -26,6 +26,17 @@ internal sealed class AndroidCommandCenter
         _transportPreference = transportPreference ?? (() => CommandTransportPreference.Auto);
     }
 
+    // A pinned shortcut can run without MainActivity. Keep the existing scheduler
+    // and provider route, but scope Activity fallback to the caller of this query.
+    internal AndroidCommandCenter WithActivityTransport(IAndroidCommandTransport activity)
+    {
+        if (activity.Kind != AndroidCommandTransportKind.Activity)
+            throw new ArgumentException("An Activity transport is required.", nameof(activity));
+        return new AndroidCommandCenter(_scheduler,
+            _transports.Values.Where(t => t.Kind != AndroidCommandTransportKind.Activity).Append(activity),
+            _providerEnabled, _transportPreference);
+    }
+
     public async Task<AndroidCommandResultEnvelope> ExecuteAsync(
         AndroidCommandEnvelope envelope,
         CancellationToken cancellationToken)

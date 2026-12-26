@@ -33,6 +33,11 @@ internal static class AndroidWorkLaunchAcknowledgement
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             return await waiter.DispatchAndWaitAsync(send, timeout.Token).ConfigureAwait(false);
         }
+        catch (WorkLaunchUnconfirmedException) when (
+            intent.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false))
+        {
+            return OperationResult.Failure("Рабочий профиль не подтвердил запуск приложения.");
+        }
         finally
         {
             WorkLaunchAcknowledgements.Remove(launchId);

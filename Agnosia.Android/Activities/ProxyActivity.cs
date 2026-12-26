@@ -1,3 +1,4 @@
+using Agnosia.Android.Commands.Transports;
 using Agnosia.Android.Infrastructure;
 using Agnosia.Android.Receivers;
 using Agnosia.Android.Services;
@@ -36,11 +37,13 @@ public sealed class ProxyActivity : Activity
     private AndroidAppLaunchResult? _launchResult;
     private CancellationTokenSource _flowCts = new();
     private TaskCompletionSource<Result>? _pendingVpnPreparation;
+    private StandaloneActivityCommandHost _commands = null!;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
         AgnosiaRuntime.Initialize(this);
+        _commands = new StandaloneActivityCommandHost(this, () => _flowCts.Token);
         TryStartProxyFlow();
     }
 
@@ -78,6 +81,7 @@ public sealed class ProxyActivity : Activity
             return;
         }
 
+        _commands.OnActivityResult(requestCode, resultCode, data);
     }
 
     private void TryStartProxyFlow()
@@ -109,13 +113,16 @@ public sealed class ProxyActivity : Activity
                 : AndroidAppLaunchResult.CommandReceived(request.PackageName, request.DisplayName))
             .WithDisplayName(request.DisplayName);
 
+        var requestIntent = Intent;
+        var cancellationToken = _flowCts.Token;
         RunInBackground(
-            () => UnhideAndLaunchAsync(request, _flowCts.Token),
+            () => UnhideAndLaunchAsync(request, requestIntent, cancellationToken),
             $"Android не смог подготовить {request.DisplayName} к запуску.");
     }
 
     private async Task UnhideAndLaunchAsync(
         HiddenAppLaunchRequest request,
+        Intent? requestIntent,
         CancellationToken cancellationToken)
     {
         TemporaryPackageVisibilityTransaction? visibilityTransaction = null;
@@ -153,16 +160,7 @@ public sealed class ProxyActivity : Activity
                 .ConfigureAwait(false);
 
             var launchResult = GetLaunchResult(request);
-            var preflight = HiddenAppLaunchPreflight.RequireUsageAccess(
-                launchResult,
-                AndroidUsageStatsAccessApi.HasAccess(this, LogTag, false));
-            if (!preflight.CanProceed)
-            {
-                FinishWithLaunchResult(preflight.LaunchResult, true);
-                return;
-            }
-
-            launchResult = preflight.LaunchResult;
+            var direct = requestIntent?.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false) == true;
             bool wasHidden;
             try
             {
@@ -179,14 +177,32 @@ public sealed class ProxyActivity : Activity
                 return;
             }
 
-            reservedSession = HiddenAppSessionMonitorService.ReserveLaunchSession(
-                this,
-                request.PackageName,
-                request.DisplayName,
-                TaskId,
-                launchResult,
-                AndroidIntentExtras.ReadParentFrozenCallback(Intent),
-                AndroidIntentExtras.ReadParentCallbackLaunchId(Intent));
+            var awaitingHide = HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(request.PackageName);
+            if (!WorkAppLaunchPlan.MatchesCurrentPolicy(direct, wasHidden, awaitingHide))
+            {
+                FinishWithLaunchResult(launchResult.Fail(
+                    AndroidAppLaunchStage.CommandReceived,
+                    AndroidAppLaunchIssueKind.HiddenOrSuspendedPackageState,
+                    "isolation_changed_before_launch",
+                    "Состояние изоляции изменилось. Повторите запуск приложения."), true);
+                return;
+            }
+
+            if (!direct)
+            {
+                var preflight = HiddenAppLaunchPreflight.RequireUsageAccess(
+                    launchResult, AndroidUsageStatsAccessApi.HasAccess(this, LogTag, false));
+                if (!preflight.CanProceed)
+                {
+                    FinishWithLaunchResult(preflight.LaunchResult, true);
+                    return;
+                }
+
+                reservedSession = HiddenAppSessionMonitorService.ReserveLaunchSession(
+                    this, request.PackageName, request.DisplayName, TaskId, preflight.LaunchResult,
+                    AndroidIntentExtras.ReadParentFrozenCallback(requestIntent),
+                    AndroidIntentExtras.ReadParentCallbackLaunchId(requestIntent));
+            }
             visibilityTransaction = new TemporaryPackageVisibilityTransaction(wasHidden);
             if (wasHidden)
             {
@@ -198,7 +214,7 @@ public sealed class ProxyActivity : Activity
                         LogTag,
                         out var error))
                 {
-                    HiddenAppSessionMonitorService.CancelReservedLaunch(reservedSession.SessionId);
+                    HiddenAppSessionMonitorService.CancelReservedLaunch(reservedSession!.SessionId);
                     reservedSession = null;
                     FinishWithLaunchResult(
                         launchResult.Fail(
@@ -305,13 +321,15 @@ public sealed class ProxyActivity : Activity
                     Log.Debug(
                         LogTag,
                         $"StartActivity returned for {request.PackageName}. component={launchIntent.Component?.FlattenToShortString() ?? "<none>"}, flags={launchIntent.Flags}, proxyTaskId={TaskId}.");
-                    Log.Debug(LogTag, $"Starting hidden-session monitor for {request.PackageName}, taskId={TaskId}.");
-                    var sessionToStart = reservedSession! with { LaunchResult = startedResult };
-                    if (!HiddenAppSessionMonitorService.StartMonitoring(this, sessionToStart))
-                        throw new InvalidOperationException(
-                            $"Android did not accept the hidden-session monitor for {request.PackageName}.");
+                    if (reservedSession is not null)
+                    {
+                        Log.Debug(LogTag, $"Starting hidden-session monitor for {request.PackageName}, taskId={TaskId}.");
+                        var sessionToStart = reservedSession with { LaunchResult = startedResult };
+                        if (!HiddenAppSessionMonitorService.StartMonitoring(this, sessionToStart))
+                            throw new InvalidOperationException(
+                                $"Android did not accept the hidden-session monitor for {request.PackageName}.");
+                    }
                     visibilityTransaction.Commit();
-                    Log.Debug(LogTag, $"Monitor service request sent for {request.PackageName}.");
                     FinishWithLaunchResult(startedResult, false);
                 }
                 catch (ActivityNotFoundException exception)
@@ -387,16 +405,28 @@ public sealed class ProxyActivity : Activity
                 return;
             }
 
-            if (IsSystemWorkProfileRequest(request))
+            var isSystem = IsSystemWorkProfileRequest(request);
+            var plan = isSystem
+                ? WorkAppLaunchPlan.Direct
+                : await WorkProfileLaunchPreflight.ReadLaunchPlanAsync(
+                    ServiceRegistry.GetRequiredService<AndroidCommandCenter>().WithActivityTransport(
+                        new ActivityCommandTransport(new AndroidActivityCommandGateway(() => _commands))),
+                    request.PackageName, cancellationToken).ConfigureAwait(false);
+            if (!plan.Result.Succeeded)
             {
-                Log.Debug(LogTag, $"Shortcut launch: skipping VPN Guard for system work-profile app {request.PackageName}.");
-                var systemLaunchResult = await ForwardLaunchToManagedProfileAsync(
+                FinishForwardedLaunch(plan.Result);
+                return;
+            }
+            if (!plan.Isolated)
+            {
+                Log.Debug(LogTag, $"Shortcut launch without isolation or VPN Guard for {request.PackageName}.");
+                var directResult = await ForwardLaunchToManagedProfileAsync(
                         request,
-                        isSystem: true,
+                        isolated: false,
                         launchId: Guid.NewGuid().ToString("N"),
                         cancellationToken)
                     .ConfigureAwait(false);
-                FinishForwardedLaunch(systemLaunchResult);
+                FinishForwardedLaunch(directResult);
                 return;
             }
 
@@ -431,8 +461,8 @@ public sealed class ProxyActivity : Activity
         }
         catch (Exception exception)
         {
-            Log.Error(LogTag, $"Failed to prepare VPN disconnect for shortcut launch: {exception}");
-            ShowErrorAndFinish("Agnosia не смог отключить VPN перед запуском ярлыка.");
+            Log.Error(LogTag, $"Failed to launch work app from shortcut: {exception}");
+            ShowErrorAndFinish("Не удалось запустить приложение по ярлыку Agnosia.");
         }
     }
 
@@ -501,7 +531,7 @@ public sealed class ProxyActivity : Activity
     {
         var failure = WorkProfileLaunchPreflight.TryCreateFailure(this, GetLaunchResult(request));
         return failure is null
-            ? ForwardLaunchToManagedProfileAsync(request, isSystem: false, launchId, cancellationToken)
+            ? ForwardLaunchToManagedProfileAsync(request, isolated: true, launchId, cancellationToken)
             : Task.FromResult(failure.ToOperationResult());
     }
 
@@ -593,7 +623,7 @@ public sealed class ProxyActivity : Activity
 
     private async Task<OperationResult> ForwardLaunchToManagedProfileAsync(
         HiddenAppLaunchRequest request,
-        bool isSystem,
+        bool isolated,
         string? launchId,
         CancellationToken cancellationToken)
     {
@@ -603,9 +633,9 @@ public sealed class ProxyActivity : Activity
             request.PackageName,
             request.TargetActivity,
             request.DisplayName);
-        var isSystemLaunch = isSystem || request.IsSystem;
-        proxyIntent.PutExtra(AndroidCommandContract.ExtraIsSystem, isSystemLaunch);
-        if (!isSystemLaunch)
+        proxyIntent.PutExtra(AndroidCommandContract.ExtraIsSystem, IsSystemWorkProfileRequest(request));
+        proxyIntent.PutExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, !isolated);
+        if (isolated)
         {
             if (string.IsNullOrWhiteSpace(launchId))
                 return OperationResult.Failure("Agnosia не создала идентификатор восстановления VPN.");
@@ -616,7 +646,6 @@ public sealed class ProxyActivity : Activity
                     typeof(WorkAppFrozenReceiver),
                     request.PackageName,
                     launchId));
-            proxyIntent.PutExtra(AndroidCommandContract.ExtraCallbackLaunchId, launchId);
         }
         proxyIntent.PutExtra(AndroidCommandContract.ExtraCallbackLaunchId, launchId);
         AgnosiaUtilities.TransferIntentToProfile(this, proxyIntent);
