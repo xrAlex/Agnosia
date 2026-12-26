@@ -28,14 +28,26 @@ public sealed class LockFreezeStartupReceiver : BroadcastReceiver
             AgnosiaRuntime.Initialize(context);
             if (!AgnosiaUtilities.IsProfileOwner(context)) return;
 
-            AndroidStartup.EnforceWorkProfilePolicies(context);
             var action = intent?.Action ?? "<unknown>";
+            try
+            {
+                AndroidStartup.EnforceWorkProfilePolicies(context);
+            }
+            catch (Exception exception)
+            {
+                Log.Warn(LogTag, $"Could not reapply work profile policies after {action}: {exception}");
+            }
+
             var result = LockFreezeCleanupJobService.Schedule(context, action);
             Log.Info(LogTag, $"Lock-freeze cleanup fallback after {action}: {result}.");
+
+            // Package replacement stops the old monitor while its target may still be in the foreground.
+            if (action == Intent.ActionMyPackageReplaced)
+                HiddenAppSessionMonitorService.ResumeMonitoringAfterUpdate(context);
         }
         catch (Exception exception)
         {
-            Log.Warn(LogTag, $"Failed to schedule lock-freeze cleanup fallback after system broadcast: {exception}");
+            Log.Warn(LogTag, $"Failed to recover isolation after system broadcast: {exception}");
         }
     }
 }

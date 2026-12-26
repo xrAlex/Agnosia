@@ -176,6 +176,10 @@ internal sealed record HiddenAppSessionStoreState(
         ActiveSession?.IsFromEarlierBoot(currentBootCount) == true
         || PendingHides.Any(pending => pending.Session.IsFromEarlierBoot(currentBootCount));
 
+    public bool ShouldResumeMonitoringAfterUpdate(int currentBootCount) =>
+        ActiveSession?.IsFromEarlierBoot(currentBootCount) == false
+        || PendingHides.Any(pending => !pending.Session.IsFromEarlierBoot(currentBootCount));
+
     public HiddenAppSessionStoreState PrepareForCleanup(DateTimeOffset now, int? beforeBoot = null)
     {
         if (ActiveSession is not { } active) return this;

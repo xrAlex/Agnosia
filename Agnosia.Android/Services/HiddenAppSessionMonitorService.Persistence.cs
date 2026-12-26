@@ -55,6 +55,12 @@ public sealed partial class HiddenAppSessionMonitorService
 
     public static bool HasPersistedSessionForScreenLock() => TryLoadPersistedState(out _);
 
+    internal static void ResumeMonitoringAfterUpdate(Context context)
+    {
+        if (TryLoadPersistedState(out var state) && state.ShouldResumeMonitoringAfterUpdate(ReadBootCount(context)))
+            EnsurePendingHideRetryRunning(context);
+    }
+
     internal static bool HasPersistedSessionsFromEarlierBoot(int bootCount)
     {
         return TryLoadPersistedState(out var state) && state.HasSessionsFromEarlierBoot(bootCount);

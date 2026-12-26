@@ -377,6 +377,30 @@ public sealed class HiddenAppSessionStoreStateTests
     }
 
     [Fact]
+    public void Package_update_restores_current_and_legacy_monitoring_but_not_an_earlier_boot()
+    {
+        var session = CreateSession("session", "com.example.active") with { BootCount = 3 };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(session, Now);
+
+        Assert.True(state.ShouldResumeMonitoringAfterUpdate(3));
+        Assert.True(state.StartOrReplace(session with { BootCount = null }, Now).ShouldResumeMonitoringAfterUpdate(3));
+        Assert.False(state.ShouldResumeMonitoringAfterUpdate(4));
+        Assert.True(state.BeginCompletion(session.SessionId, "inactive", Now).ShouldResumeMonitoringAfterUpdate(3));
+    }
+
+    [Fact]
+    public void Package_update_does_not_resume_monitoring_manually_exposed_apps_or_parent_callbacks()
+    {
+        var session = CreateSession("session", "com.example.active") with { BootCount = 3, ParentCallbackLaunchId = "id" };
+        var released = HiddenAppSessionStoreState.Empty.StartOrReplace(session, Now)
+            .CompletePackage(session.PackageName, "isolation_disabled", Now);
+
+        Assert.True(released.HasCompletedLaunch(session.PackageName, "id"));
+        Assert.False(released.ShouldResumeMonitoringAfterUpdate(3));
+        Assert.False(HiddenAppSessionStoreState.Empty.ShouldResumeMonitoringAfterUpdate(3));
+    }
+
+    [Fact]
     public void Boot_cleanup_hides_an_earlier_session_and_preserves_the_parent_callback()
     {
         var old = CreateSession("old", "com.example.active") with { BootCount = 3, ParentCallbackLaunchId = "launch" };
