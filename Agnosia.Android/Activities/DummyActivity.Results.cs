@@ -118,7 +118,7 @@ public sealed partial class DummyActivity
 
         RunAction(
             cancellationToken => HandlePackageInstallerCallbackAsync(intent, cancellationToken),
-            "Android не смог обработать результат установки пакета.");
+            "Android не смог обработать результат операции с приложением.");
     }
 
     private async Task HandlePackageInstallerCallbackAsync(
@@ -147,11 +147,11 @@ public sealed partial class DummyActivity
                 }
                 catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception))
                 {
-                    Log.Warn(LogTag, $"Android не смог открыть подтверждение установки пакета. Details: {exception}");
+                    Log.Warn(LogTag, $"Failed to open confirmation for {_commandKind}: {exception}");
                     RestoreHiddenStateAfterFailedPackageRemoval(
                         intent,
                         "package removal confirmation did not open");
-                    FinishWithError("Android не смог открыть подтверждение установки пакета.");
+                    FinishWithError("Android не смог открыть экран подтверждения.");
                 }
 
                 return;
@@ -160,7 +160,7 @@ public sealed partial class DummyActivity
             RestoreHiddenStateAfterFailedPackageRemoval(
                 intent,
                 "package removal confirmation intent missing");
-            FinishWithError("Android запросил подтверждение установки, но не предоставил экран подтверждения.");
+            FinishWithError("Android запросил подтверждение, но не предоставил экран подтверждения.");
             return;
         }
 
@@ -178,9 +178,8 @@ public sealed partial class DummyActivity
         }
 
         RestoreHiddenStateAfterFailedPackageRemoval(intent, "package removal failed");
-        FinishWithError(string.IsNullOrWhiteSpace(statusMessage)
-            ? "Android отклонил установку пакета."
-            : $"Android отклонил установку пакета: {statusMessage}");
+        FinishWithError(PackageInstallerFeedback.Failure(
+            operation, status == PackageInstallStatus.FailureAborted, statusMessage));
     }
 
     private async Task CompleteSuccessfulInstallAsync(string? packageName, CancellationToken cancellationToken)
@@ -189,7 +188,7 @@ public sealed partial class DummyActivity
             || !await WaitForPackageAvailableAsync(packageName, cancellationToken, includeHidden: true).ConfigureAwait(false))
         {
             LogInstallPackageState(packageName, "success_but_unavailable");
-            FinishWithError($"Android сообщил об успешной установке {packageName}, но пакет недоступен в рабочем профиле.");
+            FinishWithError($"Android сообщил об успешной установке {packageName}, но приложение недоступно в этом профиле.");
             return;
         }
         FinishWithResult(Result.Ok);

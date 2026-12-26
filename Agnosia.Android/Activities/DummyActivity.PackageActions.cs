@@ -58,7 +58,7 @@ public sealed partial class DummyActivity
         }
 
         RestoreHiddenStateAfterFailedPackageRemoval(Intent, "package remains after uninstall confirmation closed");
-        FinishWithError("Удаление отменено или отклонено Android. Приложение осталось в рабочем профиле.");
+        FinishWithError("Удаление отменено или отклонено Android. Приложение осталось в этом профиле.");
     }
 
     private PendingIntent RegisterPackageInstallerCallback(
@@ -171,8 +171,7 @@ public sealed partial class DummyActivity
         }
         if (string.IsNullOrWhiteSpace(intent.GetStringExtra("apk")))
         {
-            FinishWithError(
-                "Android не смог установить приложение в рабочий профиль: APK недоступен для копирования.");
+            FinishWithError("Android не смог установить приложение. APK недоступен для копирования.");
             return;
         }
         var callbackPendingIntent = RegisterPackageInstallerCallback(
@@ -297,7 +296,7 @@ public sealed partial class DummyActivity
             LogInstallPackageState(packageName, "session_finished");
             if (!success)
             {
-                FinishWithError("Android сообщил об ошибке или отмене установки в рабочий профиль.");
+                FinishWithError("Android сообщил об ошибке или отмене установки приложения.");
                 return;
             }
             await CompleteSuccessfulInstallAsync(packageName, token);
