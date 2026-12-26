@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Agnosia.Android.Activities;
 using Agnosia.Models;
 using Android.Content;
@@ -10,8 +9,7 @@ namespace Agnosia.Android.Gateways;
 internal sealed class StandaloneActivityCommandHost(Activity activity, Func<CancellationToken> lifetime)
     : IAndroidActivityHost
 {
-    private readonly ConcurrentDictionary<int, TaskCompletionSource<AndroidActivityResult>> _queries = new();
-    private int _nextQueryCode = 8200;
+    private readonly StandaloneActivityResults<AndroidActivityResult> _results = new();
 
     public Activity CurrentActivity => activity;
     public Type CommandActivityType => typeof(DummyActivity);
@@ -22,34 +20,25 @@ internal sealed class StandaloneActivityCommandHost(Activity activity, Func<Canc
     public void ShowVpnGuardOverlay() => OverlayVpnService.ShowOverlay(activity);
     public void HideVpnGuardOverlay() => OverlayVpnService.HideOverlay(activity);
 
-    public async Task<AndroidActivityResult> StartForResultAsync(Intent intent, CancellationToken token,
-        Action? beforeStart)
+    public Task<AndroidActivityResult> StartForResultAsync(Intent intent, CancellationToken token,
+        Action? beforeStart) => StartAsync(intent, token, beforeStart, TimeSpan.FromSeconds(30));
+
+    public Task<AndroidActivityResult> RequestConsentAsync(Intent intent, CancellationToken token) =>
+        StartAsync(intent, token, null, Timeout.InfiniteTimeSpan);
+
+    private async Task<AndroidActivityResult> StartAsync(Intent intent, CancellationToken token,
+        Action? beforeStart, TimeSpan timeout)
     {
-        var requestCode = Interlocked.Increment(ref _nextQueryCode);
-        var completion = new TaskCompletionSource<AndroidActivityResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime());
-        var linkedToken = linked.Token;
-        _queries[requestCode] = completion;
-        try
+        return await _results.StartAsync(activity.RunOnUiThread, requestCode =>
         {
-            activity.RunOnUiThread(() =>
-            {
-                try
-                {
-                    linkedToken.ThrowIfCancellationRequested();
-                    beforeStart?.Invoke();
-                    activity.StartActivityForResult(intent, requestCode);
-                }
-                catch (Exception exception) { completion.TrySetException(exception); }
-            });
-            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(30), linkedToken).ConfigureAwait(false);
-        }
-        finally { _queries.TryRemove(requestCode, out _); }
+            beforeStart?.Invoke();
+            activity.StartActivityForResult(intent, requestCode);
+        }, timeout, linked.Token).ConfigureAwait(false);
     }
 
     public void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
-        if (_queries.TryRemove(requestCode, out var completion))
-            completion.TrySetResult(new AndroidActivityResult(resultCode, data));
+        _results.Complete(requestCode, new AndroidActivityResult(resultCode, data));
     }
 }
