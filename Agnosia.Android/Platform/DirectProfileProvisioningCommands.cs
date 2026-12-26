@@ -87,14 +87,25 @@ internal static class DirectProfileProvisioningCommands
         if (!header.Success || !int.TryParse(header.Groups[1].Value, out var count) || count != lines.Length - 1)
             throw new FormatException("Unknown owner list.");
         var owners = new Dictionary<int, string>();
+        var complementaryRoles = new Dictionary<int, string>();
         foreach (var line in lines.Skip(1))
         {
-            var match = Match(line, @"\AUser\s+([0-9]+): admin=([A-Za-z0-9_.$]+)/(\.?[A-Za-z0-9_.$]+),.*(?:DeviceOwner|ProfileOwner).*\z");
+            var match = Match(line, @"\AUser\s+([0-9]+): admin=([A-Za-z0-9_.$]+)/(\.?[A-Za-z0-9_.$]+)," +
+                                    @"(?:(?<role>DeviceOwner|ProfileOwner)|(?<role>ManagedProfileOwner)\(parentUserId=[0-9]+\))(?:,Affiliated)?\z");
             if (!match.Success) throw new FormatException("Unknown owner record.");
+            var userId = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
             var package = match.Groups[2].Value;
             var component = match.Groups[3].Value;
             if (component.StartsWith('.')) component = package + component;
-            if (!owners.TryAdd(int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture), package + "/" + component))
+            var admin = package + "/" + component;
+            var role = match.Groups["role"].Value;
+            // Android can list one admin both as ProfileOwner and as ManagedProfileOwner.
+            if (owners.TryAdd(userId, admin))
+            {
+                if (role == "ProfileOwner") complementaryRoles.Add(userId, "ManagedProfileOwner");
+                if (role == "ManagedProfileOwner") complementaryRoles.Add(userId, "ProfileOwner");
+            }
+            else if (owners[userId] != admin || !complementaryRoles.Remove(userId, out var expected) || role != expected)
                 throw new FormatException("Duplicate owner record.");
         }
         return owners;

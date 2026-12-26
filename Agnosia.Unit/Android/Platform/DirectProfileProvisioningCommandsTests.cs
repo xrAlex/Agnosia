@@ -58,8 +58,31 @@ public sealed class DirectProfileProvisioningCommandsTests
     }
 
     [Theory]
+    [InlineData("ProfileOwner", "ManagedProfileOwner(parentUserId=0)")]
+    [InlineData("ManagedProfileOwner(parentUserId=0)", "ProfileOwner")]
+    [InlineData("ProfileOwner,Affiliated", "ManagedProfileOwner(parentUserId=0),Affiliated")]
+    public void Profile_and_managed_profile_entries_can_report_the_same_owner(string first, string second)
+    {
+        var owners = DirectProfileProvisioningCommands.ParseOwners($"""
+            2 owners:
+            User 10: admin=com.agnosia.app/.AgnosiaDeviceAdminReceiver,{first}
+            User 10: admin=com.agnosia.app/com.agnosia.app.AgnosiaDeviceAdminReceiver,{second}
+            """);
+        Assert.Single(owners);
+        Assert.Equal("com.agnosia.app/com.agnosia.app.AgnosiaDeviceAdminReceiver", owners[10]);
+    }
+
+    [Theory]
+    [InlineData("2 owners:\nUser 12: admin=com.example/.Admin,ProfileOwner\nUser 12: admin=com.other/.Admin,ManagedProfileOwner(parentUserId=0)")]
+    [InlineData("2 owners:\nUser 12: admin=com.example/.Admin,ProfileOwner\nUser 12: admin=com.example/.Other,ManagedProfileOwner(parentUserId=0)")]
+    [InlineData("2 owners:\nUser 12: admin=com.example/.Admin,ProfileOwner\nUser 12: admin=com.example/.Admin,ProfileOwner")]
+    [InlineData("2 owners:\nUser 12: admin=com.example/.Admin,DeviceOwner\nUser 12: admin=com.example/.Admin,ProfileOwner")]
+    [InlineData("3 owners:\nUser 12: admin=com.example/.Admin,ProfileOwner\nUser 12: admin=com.example/.Admin,ManagedProfileOwner(parentUserId=0)\nUser 12: admin=com.example/.Admin,ManagedProfileOwner(parentUserId=0)")]
     [InlineData("")]
     [InlineData("Unknown command: list-owners")]
+    [InlineData("1 owner:\nUser 12: admin=com.example/.Admin,ProfileOwner,DeviceOwner")]
+    [InlineData("1 owner:\nUser 12: admin=com.example/.Admin,UnknownProfileOwner")]
+    [InlineData("1 owner:\nUser 12: admin=com.example/.Admin,ManagedProfileOwner(parentUserId=unknown)")]
     [InlineData("2 owners:\nUser 12: admin=com.example/.Admin,ProfileOwner")]
     public void Unknown_owner_state_is_not_treated_as_no_owner(string output)
     {

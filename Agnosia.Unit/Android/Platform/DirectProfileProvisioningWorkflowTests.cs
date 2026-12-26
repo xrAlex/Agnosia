@@ -35,10 +35,12 @@ public sealed class DirectProfileProvisioningWorkflowTests
         Assert.Null(store.Key);
     }
 
-    [Fact]
-    public async Task Success_requires_persisted_identity_owner_policies_and_signed_connection()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Success_requires_persisted_identity_owner_policies_and_signed_connection(bool includeManagedOwner)
     {
-        var shell = new Shell();
+        var shell = new Shell { IncludeManagedOwner = includeManagedOwner };
         var store = new Store();
         var confirmed = false;
         var workflow = Create(shell, store, (user, _) =>
@@ -228,6 +230,7 @@ public sealed class DirectProfileProvisioningWorkflowTests
         public bool HasProfile { get; set; }
         public long Serial { get; init; } = 19;
         public string? Owner { get; set; }
+        public bool IncludeManagedOwner { get; init; }
         public bool Acknowledged { get; init; } = true;
         public string? FailPrefix { get; set; }
         public string? UnknownOutcomePrefix { get; set; }
@@ -247,7 +250,10 @@ public sealed class DirectProfileProvisioningWorkflowTests
             string output;
             if (command == "id -u") output = Root ? "0" : "2000";
             else if (command == "dumpsys user") output = Parent + (HasProfile ? Profile.Replace("serialNo=19", $"serialNo={Serial}") : "");
-            else if (command == "dpm list-owners") output = Owner is null ? "no owners" : $"1 owner:\nUser 12: admin={Owner},ProfileOwner";
+            else if (command == "dpm list-owners")
+                output = Owner is null ? "no owners" : IncludeManagedOwner
+                    ? $"2 owners:\nUser 12: admin={Owner},ProfileOwner\nUser 12: admin={Owner},ManagedProfileOwner(parentUserId=0)"
+                    : $"1 owner:\nUser 12: admin={Owner},ProfileOwner";
             else if (command.StartsWith("pm create-user"))
             {
                 BeforeCreate?.Invoke();
