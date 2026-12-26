@@ -125,10 +125,17 @@ public sealed class RestrictedPermissionHelpViewModelTests
         await help.OpenSettingsCommand.ExecuteAsync(null);
         Assert.Equal([ProfileKind.Personal], services.AppDetailsSettingsRequests);
         services.Modules = [TestSnapshots.VpnGuardModule(requirements: [TestSnapshots.ModuleRequirement(PermissionKind.Overlay, true)])];
+        var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        module.PropertyChanged += (_, args) =>
+        {
+            // ApplySnapshot replaces the contents of Requirements before notifying the UI.
+            if (string.IsNullOrEmpty(args.PropertyName)) applied.TrySetResult();
+        };
         owner.HandlePrimaryActivityResumed();
 
-        await AsyncAssert.EventuallyAsync(() => module.Requirements.Single().IsSatisfied,
-            "Returning from overlay settings should update the module requirements.");
-        Assert.False(module.Requirements.Single().RestrictedSettingsHelp.IsVisible);
+        await applied.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        var requirement = Assert.Single(module.Requirements);
+        Assert.True(requirement.IsSatisfied);
+        Assert.False(requirement.RestrictedSettingsHelp.IsVisible);
     }
 }
