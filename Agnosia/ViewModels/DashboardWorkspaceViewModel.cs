@@ -158,6 +158,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WorkProfileStatusText))]
     [NotifyPropertyChangedFor(nameof(OverviewHeadline))]
+    [NotifyPropertyChangedFor(nameof(HasCurrentOverviewInventory))]
     [NotifyPropertyChangedFor(nameof(CanStartProvisioning))]
     [NotifyPropertyChangedFor(nameof(CanContinueOnboardingFromWorkProfile))]
     [NotifyPropertyChangedFor(nameof(IsOnboardingWorkProfileStep))]
@@ -441,7 +442,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     public int TotalManagedAppsCount => PersonalAppsCount + WorkAppsCount;
 
     public bool HasCurrentOverviewInventory =>
-        LastInventoryLoadSucceeded == true && !IsInventoryLoadInProgress && !IsDashboardRefreshing;
+        WorkProfileAvailable && LastInventoryLoadSucceeded == true && !IsInventoryLoadInProgress && !IsDashboardRefreshing;
 
     public int HiddenWorkAppsCount => _workApps.Count(app => app.IsHidden);
 

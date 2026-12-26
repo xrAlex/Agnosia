@@ -247,7 +247,7 @@ public sealed class DashboardWorkspaceSnapshotTests
     }
 
     [Fact]
-    public async Task Overview_keeps_unavailable_profile_status_during_background_inventory_load()
+    public async Task Overview_waits_for_both_profiles_but_allows_browsing_personal_apps_while_work_is_unavailable()
     {
         var inventory = new TaskCompletionSource<DashboardAppInventorySnapshot>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -262,9 +262,22 @@ public sealed class DashboardWorkspaceSnapshotTests
 
         Assert.Equal("WPUnavailable", viewModel.OverviewHeadline);
         Assert.Equal("WPUnavailable", viewModel.OverallStatusCaption);
-        inventory.SetResult(DashboardAppInventorySnapshot.Empty);
-        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory,
+        var personal = TestSnapshots.App(ProfileKind.Personal, "com.example.personal", "Personal");
+        inventory.SetResult(new DashboardAppInventorySnapshot([personal], []));
+        await AsyncAssert.EventuallyAsync(() => !viewModel.IsActivityIndicatorActive && viewModel.PersonalAppsCount == 1,
             "The personal inventory should finish loading.");
+        Assert.False(viewModel.HasCurrentOverviewInventory);
+        Assert.Equal("WPUnavailable", viewModel.OverallStatusCaption);
+        Assert.Equal(personal.PackageName, Assert.Single(viewModel.VisibleApps).PackageName);
+
+        services.DashboardProfile = TestSnapshots.Dashboard();
+        services.LoadAppInventoryHandler = (_, _) => Task.FromResult(new DashboardAppInventorySnapshot(
+            [personal], [TestSnapshots.App(ProfileKind.Work, "com.example.work", "Work")]));
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory,
+            "The overview should recover when both profiles are available.");
+        Assert.Equal(2, viewModel.TotalManagedAppsCount);
+        Assert.Equal("Ok", viewModel.OverallStatusCaption);
     }
 
     [Fact]
