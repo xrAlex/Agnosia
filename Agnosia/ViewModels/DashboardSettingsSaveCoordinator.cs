@@ -128,7 +128,7 @@ internal sealed class DashboardSettingsSaveCoordinator
 
                 try
                 {
-                    var result = await _settingsService.SaveSettingsAsync(settings);
+                    var result = await _settingsService.SaveDashboardSettingsAsync(settings);
                     _setStatus(
                         !result.Succeeded,
                         result.Succeeded

@@ -1,0 +1,59 @@
+using Agnosia.Android.Api.Storage;
+using Agnosia.Models;
+
+namespace Agnosia.Android.Storage;
+
+internal static class AndroidSettingsWrite
+{
+    internal static readonly IReadOnlyDictionary<string, bool> WorkProfileDefaults = new Dictionary<string, bool>
+    {
+        [StorageKeys.LoggingEnabled] = true,
+        [StorageKeys.DisableVpnBeforeWorkLaunch] = false,
+        [StorageKeys.CrossProfileFileShuttleEnabled] = false,
+        [StorageKeys.RiskEngineEnabled] = true
+    };
+
+    public static Dictionary<string, string> ForNewWorkProfile(Func<string, bool, bool> read)
+    {
+        var pending = new Dictionary<string, string>();
+        foreach (var (name, fallback) in WorkProfileDefaults)
+        {
+            var value = read(name, fallback);
+            if (value != fallback) pending[PendingBooleanSettingsSync.Key(name)] = value ? "true" : "false";
+        }
+
+        return pending;
+    }
+
+    public static (Dictionary<string, bool> Booleans, Dictionary<string, string> Strings) Create(
+        AppSettingsSnapshot settings, bool includeModuleSettings)
+    {
+        var booleans = new Dictionary<string, bool>
+        {
+            [StorageKeys.ShowAllApps] = settings.ShowAllApps,
+            [StorageKeys.LoggingEnabled] = settings.LoggingEnabled
+        };
+        var strings = new Dictionary<string, string>
+        {
+            [StorageKeys.VpnAfterWorkFreezeClient] = settings.VpnAfterWorkFreezeClient.ToString(),
+            [StorageKeys.TunguskaAutomationToken] = AndroidSettingsContract.NormalizeTunguskaAutomationToken(settings.TunguskaAutomationToken),
+            [StorageKeys.AppTheme] = settings.Theme.ToString(),
+            [StorageKeys.CommandTransportPreference] = settings.CommandTransport.ToString(),
+            [PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)] = settings.LoggingEnabled ? "true" : "false"
+        };
+
+        // An older dashboard save may finish after a module toggle. Leave both its value and retry intact.
+        if (includeModuleSettings)
+        {
+            booleans[StorageKeys.DisableVpnBeforeWorkLaunch] = settings.DisableVpnBeforeWorkLaunch;
+            booleans[StorageKeys.EnableVpnAfterWorkFreeze] = settings.EnableVpnAfterWorkFreeze;
+            booleans[StorageKeys.CrossProfileFileShuttleEnabled] = settings.CrossProfileFileShuttleEnabled;
+            strings[PendingBooleanSettingsSync.Key(StorageKeys.DisableVpnBeforeWorkLaunch)] =
+                settings.DisableVpnBeforeWorkLaunch ? "true" : "false";
+            strings[PendingBooleanSettingsSync.Key(StorageKeys.CrossProfileFileShuttleEnabled)] =
+                settings.CrossProfileFileShuttleEnabled ? "true" : "false";
+        }
+
+        return (booleans, strings);
+    }
+}

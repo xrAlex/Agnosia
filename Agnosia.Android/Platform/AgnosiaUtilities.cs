@@ -106,6 +106,7 @@ public static class AgnosiaUtilities
     public static void MarkWorkProfileSetupStarted()
     {
         var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
+        ServiceRegistry.GetRequiredService<SettingsManager>().QueueSettingsForNewProfile(storage);
         storage.SetBoolean(StorageKeys.IsSettingUp, true);
         storage.SetBoolean(StorageKeys.HasSetup, false);
         storage.SetLong(StorageKeys.SetupStartedAtUtc, DateTimeOffset.UtcNow.ToUnixTimeSeconds());

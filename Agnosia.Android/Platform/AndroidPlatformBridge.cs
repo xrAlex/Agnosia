@@ -264,7 +264,13 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
     public Task<OperationResult> SaveSettingsAsync(AppSettingsSnapshot settings,
         CancellationToken cancellationToken = default)
     {
-        return _settingsCoordinator.SaveSettingsAsync(settings, cancellationToken);
+        return _settingsCoordinator.SaveSettingsAsync(settings, includeModuleSettings: true, cancellationToken);
+    }
+
+    public Task<OperationResult> SaveDashboardSettingsAsync(AppSettingsSnapshot settings,
+        CancellationToken cancellationToken = default)
+    {
+        return _settingsCoordinator.SaveSettingsAsync(settings, includeModuleSettings: false, cancellationToken);
     }
 
     public Task<OperationResult> OpenDocumentsUiAsync(CancellationToken cancellationToken = default)

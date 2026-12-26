@@ -21,10 +21,11 @@ internal sealed class AndroidSettingsCoordinator(Func<Activity> getInitializedAc
 
     public Task<OperationResult> SaveSettingsAsync(
         AppSettingsSnapshot settings,
+        bool includeModuleSettings,
         CancellationToken cancellationToken = default)
     {
         var activity = getInitializedActivity();
-        return AndroidSettingsStore.SaveAsync(activity, settings, cancellationToken);
+        return AndroidSettingsStore.SaveAsync(activity, settings, includeModuleSettings, cancellationToken);
     }
 
     public async Task<OperationResult> OpenDocumentsUiAsync(CancellationToken cancellationToken = default)

@@ -247,6 +247,46 @@ public sealed class DashboardWorkspaceModuleTests
         Assert.Equal(AgnosiaModuleState.Enabled, viewModel.Modules.Single().State);
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task A_queued_settings_save_keeps_the_local_module_change_even_if_sync_fails(
+        bool vpnGuard, bool throws)
+    {
+        var before = AppSettingsSnapshot.Default with
+        {
+            DisableVpnBeforeWorkLaunch = vpnGuard,
+            EnableVpnAfterWorkFreeze = vpnGuard,
+            CrossProfileFileShuttleEnabled = !vpnGuard
+        };
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(settings: before),
+            Modules = [vpnGuard
+                ? TestSnapshots.VpnGuardModule(true, AgnosiaModuleState.Enabled, canSetEnabled: true)
+                : TestSnapshots.FileShuttleModule(true, AgnosiaModuleState.Enabled, canSetEnabled: true)]
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        services.SetModuleEnabledHandler = (_, _, _) =>
+        {
+            viewModel.SelectLightThemeCommand.Execute(null);
+            services.DashboardProfile = TestSnapshots.Dashboard(settings: AppSettingsSnapshot.Default);
+            services.Modules = [vpnGuard ? TestSnapshots.VpnGuardModule() : TestSnapshots.FileShuttleModule()];
+            if (throws) throw new InvalidOperationException("Work profile offline");
+            return Task.FromResult(OperationResult.Failure("Work profile offline"));
+        };
+
+        await Assert.Single(viewModel.Modules).ToggleEnabledCommand.ExecuteAsync(null);
+
+        Assert.False(Assert.Single(viewModel.Modules).IsEnabled);
+        Assert.False(viewModel.DisableVpnBeforeWorkLaunch);
+        Assert.False(viewModel.EnableVpnAfterWorkFreeze);
+        Assert.False(viewModel.CrossProfileFileShuttleEnabled);
+        Assert.Equal(AppSettingsSnapshot.Default with { Theme = AppThemeKind.Light }, Assert.Single(services.SavedSettings));
+    }
+
     [Fact]
     public async Task Lockdown_module_toggle_updates_module_state()
     {

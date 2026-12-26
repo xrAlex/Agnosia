@@ -47,6 +47,7 @@
         <Compile Include="Packages\PackageInventoryMetadata.cs"/>
         <Compile Include="Packages\LockdownInternetAccessPolicy.cs"/>
         <Compile Include="Packages\PackageInventoryQuery.cs"/>
+        <Compile Include="Storage\AndroidSettingsWrite.cs"/>
         <Compile Include="Storage\PendingBooleanSettingsSync.cs"/>
         <Compile Include="Files\AgnosiaFileShuttleContract.cs"/>
         <Compile Include="Files\AgnosiaFileShuttleFileName.cs"/>

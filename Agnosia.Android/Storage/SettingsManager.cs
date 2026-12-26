@@ -7,9 +7,7 @@ public sealed class SettingsManager
 {
     private readonly Context _context;
     private readonly PendingBooleanSettingsSync _pending;
-    internal static readonly string[] SynchronizedNames =
-        [StorageKeys.LoggingEnabled, StorageKeys.DisableVpnBeforeWorkLaunch, StorageKeys.CrossProfileFileShuttleEnabled,
-            StorageKeys.RiskEngineEnabled];
+    internal static readonly string[] SynchronizedNames = AndroidSettingsWrite.WorkProfileDefaults.Keys.ToArray();
 
     public SettingsManager(Context context)
     {
@@ -23,6 +21,16 @@ public sealed class SettingsManager
     }
 
     internal void PersistSnapshot(Action persist) => _pending.PersistSnapshot(persist);
+
+    internal void QueueSettingsForNewProfile(LocalStorageManager storage)
+    {
+        // A previous work profile may already have acknowledged every setting.
+        PersistSnapshot(() =>
+        {
+            var pending = AndroidSettingsWrite.ForNewWorkProfile(storage.GetBoolean);
+            if (pending.Count > 0) storage.SetValues(new Dictionary<string, bool>(), pending);
+        });
+    }
 
     public Task<OperationResult> RetryPendingAsync(CancellationToken cancellationToken = default) =>
         _pending.FlushAsync((name, value, token) =>

@@ -1303,14 +1303,16 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
         try
         {
-            var result = await _moduleService.SetModuleEnabledAsync(module.Kind, enabled);
-            if (result.Succeeded)
+            OperationResult result;
+            try
             {
-                await RefreshDashboardAsync(true);
+                result = await _moduleService.SetModuleEnabledAsync(module.Kind, enabled);
             }
-            else
+            finally
             {
-                await ReloadModulesAsync();
+                // A module can persist locally before the work profile fails to acknowledge it.
+                // Reload its settings before a queued save can capture the previous state.
+                await RefreshDashboardAsync(true);
             }
 
             StatusIsError = !result.Succeeded;
