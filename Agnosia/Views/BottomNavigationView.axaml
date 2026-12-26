@@ -18,12 +18,9 @@
                             Spacing="4">
                     <PathIcon Classes="nav-icon"
                               Data="{StaticResource IconOverviewGeometry}" />
-                    <TextBlock Classes="nav-label"
-                               HorizontalAlignment="Center"
-                               FontSize="10"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Text="Обзор" />
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                        <TextBlock Classes="nav-label" Text="Обзор" />
+                    </Viewbox>
                 </StackPanel>
             </Button>
 
@@ -38,12 +35,9 @@
                             Spacing="4">
                     <PathIcon Classes="nav-icon"
                               Data="{StaticResource IconAppsGeometry}" />
-                    <TextBlock Classes="nav-label"
-                               HorizontalAlignment="Center"
-                               FontSize="10"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Text="Приложения" />
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                        <TextBlock Classes="nav-label" Text="Приложения" />
+                    </Viewbox>
                 </StackPanel>
             </Button>
 
@@ -58,12 +52,9 @@
                             Spacing="4">
                     <PathIcon Classes="nav-icon"
                               Data="{StaticResource IconModulesGeometry}" />
-                    <TextBlock Classes="nav-label"
-                               HorizontalAlignment="Center"
-                               FontSize="10"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Text="Модули" />
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                        <TextBlock Classes="nav-label" Text="Модули" />
+                    </Viewbox>
                 </StackPanel>
             </Button>
 
@@ -78,12 +69,9 @@
                             Spacing="4">
                     <PathIcon Classes="nav-icon"
                               Data="{StaticResource IconSettingsGeometry}" />
-                    <TextBlock Classes="nav-label"
-                               HorizontalAlignment="Center"
-                               FontSize="10"
-                               TextWrapping="Wrap"
-                               TextAlignment="Center"
-                               Text="Настройки" />
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                        <TextBlock Classes="nav-label" Text="Настройки" />
+                    </Viewbox>
                 </StackPanel>
             </Button>
         </Grid>
