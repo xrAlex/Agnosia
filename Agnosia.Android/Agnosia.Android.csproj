@@ -48,6 +48,7 @@
         <Compile Include="Packages\PackageInventoryQuery.cs"/>
         <Compile Include="Storage\PendingBooleanSettingsSync.cs"/>
         <Compile Include="Files\AgnosiaFileShuttleContract.cs"/>
+        <Compile Include="Files\AgnosiaFileShuttleFileName.cs"/>
         <Compile Include="Files\AgnosiaFileShuttleClientRegistry.cs"/>
         <Compile Include="Files\AgnosiaFileShuttlePayloadPager.cs"/>
         <Compile Include="Files\AgnosiaFileShuttleListingStore.cs"/>

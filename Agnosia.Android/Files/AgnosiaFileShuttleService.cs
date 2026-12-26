@@ -514,7 +514,10 @@ public sealed class AgnosiaFileShuttleService : Service
 
     private static File? CreateChildTarget(File parent, string displayName, string? mimeType, bool isDirectory)
     {
-        var candidateName = AppendExtensionIfNeeded(displayName, mimeType, isDirectory);
+        var candidateName = AgnosiaFileShuttleFileName.AppendExtensionIfNeeded(
+            displayName, mimeType, isDirectory,
+            static type => MimeTypeMap.Singleton?.GetExtensionFromMimeType(type),
+            static extension => MimeTypeMap.Singleton?.GetMimeTypeFromExtension(extension));
         if (!IsSafeDisplayName(candidateName)) return null;
 
         var target = EnsureUniqueTarget(new File(parent, candidateName), isDirectory);
@@ -578,21 +581,6 @@ public sealed class AgnosiaFileShuttleService : Service
             ? null
             : MimeTypeMap.Singleton?.GetMimeTypeFromExtension(extension);
         return string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType;
-    }
-
-    private static string AppendExtensionIfNeeded(string displayName, string? mimeType, bool isDirectory)
-    {
-        if (isDirectory
-            || string.IsNullOrWhiteSpace(mimeType)
-            || string.Equals(mimeType, "application/octet-stream", StringComparison.Ordinal))
-            return displayName;
-
-        var extension = MimeTypeMap.Singleton?.GetExtensionFromMimeType(mimeType);
-        if (string.IsNullOrWhiteSpace(extension)
-            || displayName.EndsWith("." + extension, StringComparison.OrdinalIgnoreCase))
-            return displayName;
-
-        return displayName + "." + extension;
     }
 
     private static File EnsureUniqueTarget(File initial, bool isDirectory)
