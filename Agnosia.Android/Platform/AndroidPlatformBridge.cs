@@ -289,6 +289,11 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         return _settingsCoordinator.OpenDocumentsUiAsync(cancellationToken);
     }
 
+    public Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default)
+    {
+        return _settingsCoordinator.PinFileShuttleShortcutAsync(cancellationToken);
+    }
+
     public Task<IReadOnlyList<AgnosiaModuleSnapshot>> LoadModulesAsync(CancellationToken cancellationToken = default)
     {
         return _moduleCoordinator.LoadModulesAsync(cancellationToken);

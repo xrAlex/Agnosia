@@ -769,6 +769,47 @@ public sealed class DashboardWorkspaceModuleTests
     }
 
     [Fact]
+    public async Task File_shuttle_requests_a_shortcut_only_for_a_user_action_in_the_enabled_module()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.FileShuttleModule()]
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        var disabled = viewModel.Modules.Single();
+        disabled.OpenCommand.Execute(null);
+        Assert.False(disabled.PinFileShuttleShortcutCommand.CanExecute(null));
+        await disabled.PinFileShuttleShortcutCommand.ExecuteAsync(null);
+        disabled.CloseCommand.Execute(null);
+
+        services.Modules = [TestSnapshots.FileShuttleModule(true, AgnosiaModuleState.Enabled)];
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        var enabled = viewModel.Modules.Single();
+        enabled.OpenCommand.Execute(null);
+        Assert.True(enabled.PinFileShuttleShortcutCommand.CanExecute(null));
+        await enabled.OpenDocumentsUiCommand.ExecuteAsync(null);
+        Assert.Equal(0, services.PinFileShuttleShortcutRequests);
+
+        services.DefaultOperationResult = OperationResult.Failure("Лаунчер не поддерживает ярлыки.");
+        await enabled.PinFileShuttleShortcutCommand.ExecuteAsync(null);
+        Assert.Equal(1, services.PinFileShuttleShortcutRequests);
+        Assert.Equal("Лаунчер не поддерживает ярлыки.", enabled.OperationFeedback);
+        Assert.True(enabled.IsEnabled);
+
+        enabled.CloseCommand.Execute(null);
+        enabled.OpenCommand.Execute(null);
+        Assert.Equal(1, services.PinFileShuttleShortcutRequests);
+        services.DefaultOperationResult = OperationResult.Success("Запрос отправлен.");
+        await enabled.PinFileShuttleShortcutCommand.ExecuteAsync(null);
+        Assert.Equal(2, services.PinFileShuttleShortcutRequests);
+        Assert.Equal(1, services.OpenDocumentsUiRequests);
+        Assert.False(enabled.HasOperationFeedback);
+        Assert.Empty(services.SavedSettings);
+    }
+
+    [Fact]
     public async Task Documents_ui_command_is_available_only_when_file_shuttle_is_enabled()
     {
         var services = new TestPlatformServices

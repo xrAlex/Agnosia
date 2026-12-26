@@ -127,6 +127,7 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
         OnPropertyChanged(string.Empty);
         ToggleEnabledCommand.NotifyCanExecuteChanged();
         OpenDocumentsUiCommand.NotifyCanExecuteChanged();
+        PinFileShuttleShortcutCommand.NotifyCanExecuteChanged();
     }
 
     internal void NotifyVpnSettingsChanged()
@@ -168,4 +169,8 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
 
         return _owner.OpenDocumentsUiFromModuleAsync(this);
     }
+
+    [RelayCommand(CanExecute = nameof(CanOpenDocumentsUi))]
+    private Task PinFileShuttleShortcutAsync() =>
+        CanOpenDocumentsUi ? _owner.PinFileShuttleShortcutAsync(this) : Task.CompletedTask;
 }

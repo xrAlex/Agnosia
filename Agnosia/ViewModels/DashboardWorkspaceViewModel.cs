@@ -903,23 +903,37 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             return;
         }
 
-        if (!TryBeginOperation()) return;
+        await RunFileShuttleActionAsync(SelectedModule, "Подключаем File Shuttle…",
+            () => _settingsService.OpenDocumentsUiAsync(), "DocumentsUiOpened", "DocumentsUiOpenFailed");
+    }
 
-        var feedback = BeginModuleFeedback(SelectedModule);
+    internal Task PinFileShuttleShortcutAsync(AgnosiaModuleViewModel module)
+    {
+        if (SelectedModule != module || !module.CanOpenDocumentsUi) return Task.CompletedTask;
+        return RunFileShuttleActionAsync(module, "Запрашиваем ярлык File Shuttle…",
+            () => _settingsService.PinFileShuttleShortcutAsync(),
+            "Запрос отправлен лаунчеру.", "Не удалось запросить ярлык File Shuttle.");
+    }
+
+    private async Task RunFileShuttleActionAsync(AgnosiaModuleViewModel module, string progress,
+        Func<Task<OperationResult>> action, string success, string failure)
+    {
+        if (!TryBeginOperation()) return;
+        var feedback = BeginModuleFeedback(module);
         try
         {
-            StatusMessage = "Подключаем File Shuttle…";
-            var result = await _settingsService.OpenDocumentsUiAsync();
+            StatusMessage = progress;
+            var result = await action();
             StatusIsError = !result.Succeeded;
             StatusMessage = string.IsNullOrWhiteSpace(result.Message)
-                ? result.Succeeded ? "DocumentsUiOpened" : "DocumentsUiOpenFailed"
+                ? result.Succeeded ? success : failure
                 : result.Message;
             if (!result.Succeeded) feedback(StatusMessage);
         }
         catch (Exception ex)
         {
             StatusIsError = true;
-            StatusMessage = ResolveExceptionMessage(ex, "DocumentsUiOpenFailed");
+            StatusMessage = ResolveExceptionMessage(ex, failure);
             feedback(StatusMessage);
         }
         finally

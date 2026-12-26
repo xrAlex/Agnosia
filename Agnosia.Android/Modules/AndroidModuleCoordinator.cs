@@ -314,7 +314,7 @@ internal sealed partial class AndroidModuleCoordinator(
             true);
     }
 
-    private static bool IsFileShuttleProviderEnabled(Context context)
+    internal static bool IsFileShuttleProviderEnabled(Context context)
     {
         if (context.PackageManager is not { } packageManager || string.IsNullOrWhiteSpace(context.PackageName))
             return false;

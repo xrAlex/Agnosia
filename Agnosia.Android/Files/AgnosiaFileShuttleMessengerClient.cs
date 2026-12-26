@@ -57,7 +57,13 @@ internal sealed class AgnosiaFileShuttleMessengerClient
     {
         try
         {
-            _ = await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
+            // Recheck permissions on a cached connection. Only this foreground request
+            // may start a fresh handshake if the service died while the profile was paused.
+            if (IsConnected)
+                _ = await Task.Run(() => SendRequest(AgnosiaFileShuttleContract.MessageLoadAvailableBytes,
+                    static _ => { }, ConnectTimeout, requireConnected: false), cancellationToken).ConfigureAwait(false);
+            else
+                _ = await EnsureConnectedAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -66,7 +72,7 @@ internal sealed class AgnosiaFileShuttleMessengerClient
         catch (Exception exception)
         {
             throw new InvalidOperationException(
-                "File Shuttle не смог подключиться к другому профилю. Откройте Files через Agnosia и проверьте доступ ко всем файлам в обоих профилях.",
+                "Не удалось подключить File Shuttle. Проверьте, включён ли рабочий профиль и разрешён ли Agnosia доступ ко всем его файлам.",
                 exception);
         }
     }

@@ -211,6 +211,11 @@ public sealed class UnsupportedPlatformBridge : IPlatformBridge
         return AndroidOnlyFailureTask;
     }
 
+    public Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default)
+    {
+        return AndroidOnlyFailureTask;
+    }
+
     public Task<IReadOnlyList<AgnosiaModuleSnapshot>> LoadModulesAsync(CancellationToken cancellationToken = default)
     {
         return UnsupportedModulesTask;

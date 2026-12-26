@@ -256,11 +256,10 @@
                                     </StackPanel>
                                 </controls:FadingScrollViewer>
 
-                                <WrapPanel Grid.Row="3"
-                                           Orientation="Horizontal">
+                                <StackPanel Grid.Row="3" Spacing="8" IsVisible="{Binding IsFileShuttle}">
                                     <Button AutomationProperties.Name="Открыть Files" Classes="primary"
-                                            Margin="0,0,10,0"
-                                            IsVisible="{Binding IsFileShuttle}"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center"
                                             IsEnabled="{Binding CanOpenDocumentsUi}"
                                             Command="{Binding OpenDocumentsUiCommand}">
                                         <StackPanel Orientation="Horizontal"
@@ -271,7 +270,15 @@
                                                        Text="Открыть Files" />
                                         </StackPanel>
                                     </Button>
-                                </WrapPanel>
+                                    <Button AutomationProperties.Name="Добавить ярлык на рабочий стол"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center"
+                                            IsEnabled="{Binding CanOpenDocumentsUi}"
+                                            Command="{Binding PinFileShuttleShortcutCommand}">
+                                        <TextBlock Classes="button-label" TextWrapping="Wrap" TextAlignment="Center"
+                                                   Text="Добавить ярлык на рабочий стол" />
+                                    </Button>
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </DataTemplate>

@@ -1,6 +1,5 @@
 using Agnosia.Android.Files;
 using Agnosia.Models;
-using Android.Content;
 
 namespace Agnosia.Android.Platform;
 
@@ -28,30 +27,22 @@ internal sealed class AndroidSettingsCoordinator(Func<Activity> getInitializedAc
         return AndroidSettingsStore.SaveAsync(activity, settings, includeModuleSettings, cancellationToken);
     }
 
+    public Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default)
+    {
+        var activity = getInitializedActivity();
+        return Task.Run(() => FileShuttleShortcutManager.RequestPin(activity), cancellationToken);
+    }
+
     public async Task<OperationResult> OpenDocumentsUiAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var activity = getInitializedActivity();
-        try
-        {
-            await AgnosiaFileShuttleClientBroker.PreconnectAsync(activity, cancellationToken);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            return OperationResult.Failure(exception.Message);
-        }
-
-        var intent = new Intent(Intent.ActionView);
-        intent.SetDataAndType(null, "vnd.android.document/root");
-        if (activity is not MainActivity mainActivity)
+        if (getInitializedActivity() is not MainActivity mainActivity)
             return OperationResult.Failure("Android не смог определить активный экран Agnosia.");
 
-        var result = await mainActivity.StartWhenResumedAsync(intent, cancellationToken)
+        var connected = await FileShuttleDocuments.PrepareAsync(mainActivity, cancellationToken);
+        if (!connected.Succeeded) return connected;
+        var result = await mainActivity.StartWhenResumedAsync(FileShuttleDocuments.CreateIntent(), cancellationToken)
             .ConfigureAwait(false);
         var error = AndroidActivityResultApi.ExtractError(result);
         return string.IsNullOrWhiteSpace(error)

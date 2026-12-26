@@ -135,6 +135,7 @@ public sealed class TestPlatformServices :
 
     public OperationResult? SettingsSyncResult { get; set; }
     public int OpenDocumentsUiRequests { get; private set; }
+    public int PinFileShuttleShortcutRequests { get; private set; }
     public int ModuleLoadCount { get; private set; }
     public Func<CancellationToken, Task<IReadOnlyList<AgnosiaModuleSnapshot>>>? LoadModulesHandler { get; set; }
     public List<(AgnosiaModuleKind Module, bool Enabled)> SetModuleEnabledRequests { get; } = [];
@@ -387,6 +388,12 @@ public sealed class TestPlatformServices :
     {
         OpenDocumentsUiRequests++;
 
+        return Task.FromResult(DefaultOperationResult);
+    }
+
+    public Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default)
+    {
+        PinFileShuttleShortcutRequests++;
         return Task.FromResult(DefaultOperationResult);
     }
 

@@ -127,7 +127,7 @@ UI собран вокруг одного рабочего пространст�
 | `OnboardingOverlayView` | Первичная настройка: приветствие, рабочий профиль, разрешения, финальный шаг. | Создать профиль, запросить доступы, завершить настройку. |
 | `PermissionsOverlayView` | Детальный список системных доступов. | Открыть нужный экран Android-настроек. |
 | `AppControlOverlayView` | Действия над выбранным приложением и детали риска разрешений. | Операции из `IAppCommandService`. |
-| `ModuleDetailsOverlayView` | Описание модуля, требования и доступные действия. | Переключить модуль; для File Shuttle открыть Files, для VPN Guard выбрать клиент. |
+| `ModuleDetailsOverlayView` | Описание модуля, требования и доступные действия. | Переключить модуль, открыть Files или запросить ярлык File Shuttle, выбрать клиент VPN Guard. |
 | `LogOverlayView` | Журнал событий и строка диагностики устройства. | Просмотр и очистка через настройки логирования. |
 | Work profile recovery overlay | Ошибка или потеря рабочего профиля. | Открыть настройки профиля или начать онбординг заново. |
 
@@ -282,6 +282,10 @@ File Shuttle - это SAF-мост для передачи файлов межд
 | `MANAGE_EXTERNAL_STORAGE` в обоих профилях | Локальный сервис каждого профиля может читать и отдавать файлы своего external storage. |
 | Включённый provider-компонент | `AgnosiaUtilities.ApplyCrossProfileFileShuttleComponentState(...)` включает `AgnosiaCrossProfileDocumentsProvider` только когда тумблер активен. |
 | Зарегистрированные cross-profile actions | `START_FILE_SHUTTLE_PARENT_TO_WORK` и `START_FILE_SHUTTLE_WORK_TO_PARENT` позволяют provider-у подключиться к агенту второго профиля. |
+
+Кнопка добавления ярлыка вызывает [`ShortcutManager.requestPinShortcut`](https://developer.android.com/reference/android/content/pm/ShortcutManager#requestPinShortcut(android.content.pm.ShortcutInfo,%20android.content.IntentSender)) только по запросу пользователя. Идентификатор `agnosia.file_shuttle` постоянный. Возвращаемое значение подтверждает приём запроса лаунчером. При отказе пользователя автоматического повтора нет.
+
+Закрытая для внешнего запуска `FileShuttleShortcutActivity` и кнопка «Открыть Files» используют `FileShuttleDocuments`. Перед открытием личного DocumentsUI они проверяют состояние модуля, профиля и доступ к файлам. При повторном использовании соединения запрос свободного места проверяет, отвечает ли рабочая служба и сохранился ли доступ. При утрате соединения после паузы повторно подключиться через Activity можно из этого явного пользовательского действия.
 
 Основные компоненты:
 
