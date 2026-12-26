@@ -22,6 +22,8 @@ public static class AndroidCommandContract
     public const string ExtraReuseExistingWorkCopy = "reuse_existing_work_copy";
     public const string ExtraSourceVersionCode = "source_version_code";
     public const string ExtraSelectedApkId = "selected_apk_id";
+    public const string ExtraSelectedApkPersonalCopy = "selected_apk_personal_copy";
+    public const string ExtraSelectedApkWasHidden = "selected_apk_was_hidden";
     public const string ExtraSelectedApkDeadline = "selected_apk_deadline_elapsed_ms";
     public const string ExtraSourceVersionName = "source_version_name";
     public const string ExtraShowAll = "show_all";

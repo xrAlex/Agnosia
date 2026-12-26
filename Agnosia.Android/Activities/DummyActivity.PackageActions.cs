@@ -68,14 +68,12 @@ public sealed partial class DummyActivity
     }
 
     private PendingIntent RegisterPackageInstallerCallback(
-        string? packageName, string operation, bool restoreHiddenState = false, long? selectedApkVersion = null)
+        string? packageName, string operation, bool restoreHiddenState = false, SelectedApkCallback? selectedApk = null)
     {
         _packageInstallerOperationId = Guid.NewGuid().ToString("D");
         _packageInstallerCallback = AndroidPendingIntentApi.CreatePackageInstallerCallbackPendingIntent(
             this, typeof(PackageInstallerCallbackReceiver), AgnosiaActions.PackageInstallerCallback,
-            packageName, operation, restoreHiddenState, _packageInstallerOperationId, selectedApkVersion, _commandCorrelationId,
-            selectedApkVersion is null ? null : AndroidIntentExtras.ReadPendingIntent(
-                Intent, AndroidCommandContract.ExtraCommandResultCallback));
+            packageName, operation, restoreHiddenState, _packageInstallerOperationId, selectedApk);
         // Keep ownership while paused behind Android's confirmation UI. Dashboard
         // query Activities must never receive the result of this operation.
         PackageInstallerCallbackCoordinator.Register(_packageInstallerOperationId, this);

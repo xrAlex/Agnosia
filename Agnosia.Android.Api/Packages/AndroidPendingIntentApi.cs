@@ -5,6 +5,9 @@ using Android.Content;
 
 namespace Agnosia.Android.Api.Packages;
 
+// WasHidden is absent for a new package. An update must preserve an explicit false.
+public sealed record SelectedApkCallback(long Version, Guid CommandId, PendingIntent? ResultCallback, bool? WasHidden);
+
 public static class AndroidPendingIntentApi
 {
     public static PendingIntent CreatePackageInstallerCallbackPendingIntent(
@@ -15,9 +18,7 @@ public static class AndroidPendingIntentApi
         string? operation = null,
         bool restoreHiddenState = false,
         string? operationId = null,
-        long? selectedApkVersion = null,
-        Guid? commandId = null,
-        PendingIntent? resultCallback = null)
+        SelectedApkCallback? selectedApk = null)
     {
         var intent = new Intent(context, receiverType);
         intent.SetAction(action);
@@ -33,11 +34,14 @@ public static class AndroidPendingIntentApi
             intent.PutExtra(AndroidCommandContract.ExtraPackageInstallerOperation, operation);
 
         intent.PutExtra(AndroidCommandContract.ExtraRestoreHiddenState, restoreHiddenState);
-        if (selectedApkVersion is { } version && commandId is { } id)
+        if (selectedApk is not null)
         {
-            intent.PutExtra(AndroidCommandContract.ExtraSourceVersionCode, version);
-            intent.PutExtra(AndroidCommandContract.ExtraCommandCorrelationId, id.ToString("D"));
-            if (resultCallback is not null) intent.PutExtra(AndroidCommandContract.ExtraCommandResultCallback, resultCallback);
+            intent.PutExtra(AndroidCommandContract.ExtraSourceVersionCode, selectedApk.Version);
+            intent.PutExtra(AndroidCommandContract.ExtraCommandCorrelationId, selectedApk.CommandId.ToString("D"));
+            if (selectedApk.WasHidden is { } hidden)
+                intent.PutExtra(AndroidCommandContract.ExtraSelectedApkWasHidden, hidden);
+            if (selectedApk.ResultCallback is { } callback)
+                intent.PutExtra(AndroidCommandContract.ExtraCommandResultCallback, callback);
         }
 
         var requestCode = string.IsNullOrWhiteSpace(packageName) && string.IsNullOrWhiteSpace(operation)

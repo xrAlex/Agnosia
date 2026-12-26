@@ -1,3 +1,4 @@
+using Agnosia.Android.Infrastructure;
 using Agnosia.Android.Providers;
 using Agnosia.Android.Services;
 using Android.Content;
@@ -23,7 +24,7 @@ public sealed partial class DummyActivity
 
     // The installer can outlive the activity. Its receiver owns the work policy until completion.
     internal static async Task<(Result Code, Intent Data)> FinishSelectedApkAsync(
-        Context context, string package, long version, CancellationToken token)
+        Context context, string package, long version, bool? wasHidden, CancellationToken token)
     {
         var data = new Intent();
         var manager = AndroidSystemApi.GetDevicePolicyManager(context);
@@ -35,24 +36,34 @@ public sealed partial class DummyActivity
                 "Рабочий профиль не подтвердил установленную версию APK."));
 
         AndroidQueryCache.Shared.ClearAppInventoryQueries();
+        var admin = AgnosiaUtilities.GetAdminComponent(context, AdminReceiverType);
+        if (wasHidden is { } original)
+        {
+            // An update never clears or reapplies policy. The user may have changed isolation
+            // after Commit, including while Android was waiting for the second confirmation.
+            var message = WorkApkInstall.UpdateMessage(package, original, manager.IsApplicationHidden(admin, package),
+                HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(package));
+            return (Result.Ok, data.PutExtra(AndroidCommandContract.ResultMessage, message));
+        }
         var keyboard = await AndroidKeyboardApi.FindRestoredKeyboardAsync(context, package, token).ConfigureAwait(false);
         if (keyboard is not null)
             return (Result.Ok, data.PutExtra(AndroidCommandContract.ExtraInputMethodId, keyboard));
 
-        using var lease = await HiddenAppSessionConcurrency.EnterOperationAsync(token).ConfigureAwait(false);
-        var admin = AgnosiaUtilities.GetAdminComponent(context, AdminReceiverType);
-        if (!AndroidPolicyApi.TrySetApplicationHidden(manager, admin, package, true, LogTag, out _))
+        // If another operation owns the gate, the persistent monitor can acquire it later.
+        HiddenAppSessionConcurrency.TryEnterOperation(out var lease);
+        using (lease)
         {
-            // A broadcast has a short lifetime. Let the normal persistent retry service own
-            // transient policy failures instead of waiting for Android in this receiver.
+            if (lease is not null && AndroidPolicyApi.TrySetApplicationHidden(manager, admin, package, true, LogTag, out _))
+            {
+                HiddenAppSessionMonitorService.CompletePackage(context, package, true);
+                AndroidQueryCache.Shared.ClearAppInventoryQueries();
+                return (Result.Ok, data);
+            }
             var pending = HiddenAppSessionMonitorService.ReserveTemporaryVisibility(context, package, package);
             HiddenAppSessionMonitorService.CompleteTemporaryVisibility(context, pending.SessionId, false);
             return (Result.Canceled, data.PutExtra(AndroidCommandContract.ResultError,
-                "APK установлен. Android пока не включил изоляцию. Agnosia повторит попытку."));
+                "APK установлен. Изоляция пока не включена. Agnosia повторит попытку."));
         }
-        HiddenAppSessionMonitorService.CompletePackage(context, package, true);
-        AndroidQueryCache.Shared.ClearAppInventoryQueries();
-        return (Result.Ok, data);
     }
 
     private async Task InstallSelectedApkAsync(Intent intent, CancellationToken token)
@@ -67,23 +78,25 @@ public sealed partial class DummyActivity
             FinishWithError("Рабочий профиль не получил доступ к выбранному APK.");
             return;
         }
-        if (FindApkPackage(package) is not null)
+        var personalCopy = intent.GetBooleanExtra(AndroidCommandContract.ExtraSelectedApkPersonalCopy, false);
+        var target = FindApkTarget(package);
+        if (WorkApkInstall.CheckTarget(target, personalCopy, version) is { } error)
         {
-            FinishWithError("Этот пакет уже установлен на устройстве.");
+            FinishWithError(error);
             return;
         }
 
         var command = _commandCorrelationId;
-        var label = string.IsNullOrWhiteSpace(name) ? version.ToString() : $"{name} ({version})";
-        var accepted = await ConfirmSelectedApkAsync("Установить APK?", $"Рабочий профиль\n\nПакет\n{package}\n\nВерсия\n{label}",
-            "Установить", token);
+        var action = target is null ? "Установить" : target.Version == version ? "Переустановить" : "Обновить";
+        var accepted = await ConfirmSelectedApkAsync($"{action} APK?",
+            WorkApkInstall.Confirmation(package, version, name, target, personalCopy), action, token);
         if (_finishRequested || command != _commandCorrelationId || token.IsCancellationRequested) return;
         if (!accepted)
         {
             FinishWithError("Установка APK отменена.");
             return;
         }
-        if (FindApkPackage(package) is not null)
+        if (FindApkTarget(package) != target)
         {
             FinishWithError("Состояние приложения изменилось. Выберите APK повторно.");
             return;
@@ -98,7 +111,9 @@ public sealed partial class DummyActivity
             return;
         }
         var callback = RegisterPackageInstallerCallback(package, AndroidCommandContract.PackageInstallerOperationInstall,
-            selectedApkVersion: version);
+            selectedApk: new SelectedApkCallback(version, command,
+                AndroidIntentExtras.ReadPendingIntent(intent, AndroidCommandContract.ExtraCommandResultCallback),
+                target?.Hidden));
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         _packageInstallRecoveryCancellation = lifetime;
         lifetime.CancelAfter(TimeSpan.FromMilliseconds(remaining));
@@ -107,7 +122,7 @@ public sealed partial class DummyActivity
             // Only accept a result for this session. Package presence alone can be due to a
             // simultaneous install in another profile or a pre-existing copy.
             AndroidPackageApi.StartSelectedApkInstall(this, package, uri, callback, LogTag, FinishWithError,
-                () => global::Android.OS.SystemClock.ElapsedRealtime() < deadline && FindApkPackage(package) is null,
+                () => global::Android.OS.SystemClock.ElapsedRealtime() < deadline && FindApkTarget(package) == target,
                 lifetime.Token);
             await Task.Delay(Timeout.InfiniteTimeSpan, lifetime.Token);
         }
@@ -125,11 +140,20 @@ public sealed partial class DummyActivity
         }
     }
 
-    private PackageInfo? FindApkPackage(string package)
+    private WorkApkTarget? FindApkTarget(string package)
     {
         var manager = PackageManager ?? throw new InvalidOperationException("Package manager unavailable.");
-        try { return manager.GetPackageInfo(package, AndroidSystemApi.GetInstalledApplicationFlags()); }
+        PackageInfo? info;
+        try { info = manager.GetPackageInfo(package, AndroidSystemApi.GetInstalledApplicationFlags()); }
         catch (PackageManager.NameNotFoundException) { return null; }
+        if (info?.ApplicationInfo is not { } app || _policyManager is null)
+            throw new InvalidOperationException("Work package state unavailable.");
+        var installed = (app.Flags & ApplicationInfoFlags.Installed) != 0;
+        var admin = AgnosiaUtilities.GetAdminComponent(this, AdminReceiverType);
+        return new WorkApkTarget(info.LongVersionCode, info.VersionName ?? string.Empty, info.LastUpdateTime,
+            installed, AndroidWorkProfilePackageClassifier.IsSystemApp(app),
+            installed && _policyManager.IsApplicationHidden(admin, package),
+            installed && HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(package));
     }
 
     private async Task<bool> ConfirmSelectedApkAsync(string title, string message, string action, CancellationToken token)

@@ -33,6 +33,7 @@ internal sealed partial class AndroidAppCommandCoordinator
         AndroidUri? grant = null;
         string package;
         string? keyboard;
+        OperationResult result;
         try
         {
             // The document provider can return different content on a second read. Inspect and
@@ -47,11 +48,16 @@ internal sealed partial class AndroidAppCommandCoordinator
             package = archive.PackageName;
             if (package == context.PackageName)
                 return OperationResult.Failure("Обновите саму Agnosia через установщик Android в личном профиле.");
+            var personalCopy = false;
             try
             {
                 if (manager.GetApplicationInfo(package, PackageInfoFlags.MatchDisabledComponents) is { } app
                     && (app.Flags & ApplicationInfoFlags.Installed) != 0)
-                    return OperationResult.Failure("Приложение уже есть в личном профиле. Используйте «Копировать в рабочий».");
+                {
+                    if (AndroidWorkProfilePackageClassifier.IsSystemApp(app))
+                        return OperationResult.Failure(WorkApkInstall.SystemAppError);
+                    personalCopy = true;
+                }
             }
             catch (PackageManager.NameNotFoundException) { }
 
@@ -61,13 +67,14 @@ internal sealed partial class AndroidAppCommandCoordinator
             using var install = new Intent(AgnosiaActions.InstallPackage);
             install.PutExtra(AndroidCommandContract.ExtraPackage, package);
             install.PutExtra(AndroidCommandContract.ExtraSelectedApkId, id);
+            install.PutExtra(AndroidCommandContract.ExtraSelectedApkPersonalCopy, personalCopy);
             install.PutExtra(AndroidCommandContract.ExtraSourceVersionCode, archive.LongVersionCode);
             install.PutExtra(AndroidCommandContract.ExtraSourceVersionName, WorkApkInstall.VersionName(archive.VersionName));
             install.ClipData = ClipData.NewRawUri("APK", grant);
             install.AddFlags(ActivityFlags.GrantReadUriPermission);
             var response = await commandRunner.StartActivityForResultAsync(install, true, cancellationToken)
                 .ConfigureAwait(false);
-            var result = AndroidActivityResultApi.ToPackageOperationResult(response, "Приложение установлено в рабочем профиле.");
+            result = AndroidActivityResultApi.ToPackageOperationResult(response, $"{package} установлен и изолирован в рабочем профиле.");
             if (!result.Succeeded) return result;
             keyboard = response.Data?.GetStringExtra(AndroidCommandContract.ExtraInputMethodId);
         }
@@ -90,7 +97,7 @@ internal sealed partial class AndroidAppCommandCoordinator
         AndroidQueryCache.Shared.ClearAppInventoryQueries();
         if (keyboard is not null)
             return await PrepareCopiedKeyboardAsync(keyboard, cancellationToken).ConfigureAwait(false);
-        return OperationResult.Success($"{package} установлен и изолирован в рабочем профиле.");
+        return result;
     }
 
     private static void StageSelectedApk(Context context, AndroidUri document, string path, CancellationToken token)

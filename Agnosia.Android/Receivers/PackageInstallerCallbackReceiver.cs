@@ -90,7 +90,9 @@ public sealed class PackageInstallerCallbackReceiver : BroadcastReceiver
                     status == PackageInstallStatus.FailureAborted, request.GetStringExtra(PackageInstaller.ExtraStatusMessage))));
         try
         {
-            return await DummyActivity.FinishSelectedApkAsync(app, package, version, token);
+            bool? wasHidden = request.HasExtra(AndroidCommandContract.ExtraSelectedApkWasHidden)
+                ? request.GetBooleanExtra(AndroidCommandContract.ExtraSelectedApkWasHidden, false) : null;
+            return await DummyActivity.FinishSelectedApkAsync(app, package, version, wasHidden, token);
         }
         catch (Exception ex)
         {

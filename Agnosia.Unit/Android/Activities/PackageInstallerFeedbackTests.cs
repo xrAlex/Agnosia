@@ -6,6 +6,18 @@ namespace Agnosia.Unit.Android.Activities;
 
 public sealed class PackageInstallerFeedbackTests
 {
+    [Theory]
+    [InlineData("INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match", "Подпись APK")]
+    [InlineData("INSTALL_FAILED_VERSION_DOWNGRADE: version code 1", "понизить версию")]
+    public void Update_conflicts_are_explained_without_recommending_deletion(string details, string expected)
+    {
+        var error = PackageInstallerFeedback.Failure(AndroidCommandContract.PackageInstallerOperationInstall, false, details);
+        Assert.Contains(expected, error);
+        Assert.DoesNotContain("удал", error, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Установка приложения отменена.",
+            PackageInstallerFeedback.Failure(AndroidCommandContract.PackageInstallerOperationInstall, true, details));
+    }
+
     [Fact]
     public void Canceled_removal_is_not_reported_as_failed_installation()
     {
