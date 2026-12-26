@@ -66,11 +66,15 @@ public static class AndroidPolicyApi
         {
             var hiddenBefore = TryReadApplicationHidden(manager, admin, packageName, hidden, logTag);
 
+            var usesPolicyEngine = AndroidApiLevel.IsAtLeastUpsideDownCake();
             var hiddenApplied = ApplicationHiddenPolicy.Apply(
                 hidden,
                 () => manager.IsApplicationHidden(admin, packageName),
                 value => manager.SetApplicationHidden(admin, packageName, value),
-                repairUnchangedPolicy: AndroidApiLevel.IsAtLeastUpsideDownCake());
+                repairUnchangedPolicy: usesPolicyEngine,
+                persistRestrictions: usesPolicyEngine && hiddenBefore != hidden
+                    ? PackageRestrictionsPersistence.Persist
+                    : null);
             var currentHidden = manager.IsApplicationHidden(admin, packageName);
             Log.Debug(logTag,
                 $"SetApplicationHidden result. package={packageName}, requestedHidden={hidden}, returned={hiddenApplied}, hiddenBefore={hiddenBefore?.ToString() ?? "<unknown>"}, currentHidden={currentHidden}, adminPackage={admin.PackageName}.");

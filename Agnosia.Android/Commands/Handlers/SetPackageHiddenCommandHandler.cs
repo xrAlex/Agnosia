@@ -26,6 +26,10 @@ internal sealed class SetPackageHiddenCommandHandler(bool hidden) : IAndroidComm
             return Failure("Не удалось определить приложение рабочего профиля.", "invalid_request");
 
         using var operation = await HiddenAppSessionConcurrency.EnterOperationAsync(cancellationToken).ConfigureAwait(false);
+        // Activity commands can acquire the lease on the main thread. Let PackageManager
+        // persist the change on a worker before reporting the result to the caller.
+        if (global::Android.OS.Looper.MainLooper?.IsCurrentThread == true)
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         cancellationToken.ThrowIfCancellationRequested();
         if (hidden && AndroidWorkProfilePackageClassifier.IsSystemPackage(context.Context.PackageManager, package))
             return Success("Системные приложения рабочего профиля не замораживаются Agnosia.");

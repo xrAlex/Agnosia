@@ -32,23 +32,44 @@ public sealed class PackageOperationRegressionTests
         var policy = requested;
         var actual = !requested;
         var writes = new List<bool>();
+        var commits = new List<bool>();
         var result = ApplicationHiddenPolicy.Apply(requested, () => actual, value =>
         {
             writes.Add(value);
             if (policy != value) actual = value; // Android 15 only enforces changed policy.
             policy = value;
             return actual == value;
-        }, repairUnchangedPolicy: true);
+        }, repairUnchangedPolicy: true, persistRestrictions: () => commits.Add(actual));
 
         Assert.True(result);
         Assert.Equal(requested, actual);
         Assert.Equal(new[] { requested, !requested, requested }, writes);
+        Assert.Equal([requested], commits);
+    }
+
+    [Fact]
+    public void Confirmed_visibility_changes_request_persistence_in_both_directions()
+    {
+        var actual = true;
+        var commits = new List<bool>();
+        foreach (var requested in new[] { false, true })
+        {
+            Assert.True(ApplicationHiddenPolicy.Apply(requested, () => actual, value =>
+            {
+                actual = value;
+                return true;
+            }, repairUnchangedPolicy: true, persistRestrictions: () => commits.Add(actual)));
+        }
+        Assert.Equal([false, true], commits);
     }
 
     [Fact]
     public void Rejected_hide_does_not_report_success()
     {
-        Assert.False(ApplicationHiddenPolicy.Apply(true, () => false, _ => false, true));
+        var committed = false;
+        Assert.False(ApplicationHiddenPolicy.Apply(true, () => false, _ => false, true,
+            persistRestrictions: () => committed = true));
+        Assert.False(committed);
     }
 
     [Fact]
