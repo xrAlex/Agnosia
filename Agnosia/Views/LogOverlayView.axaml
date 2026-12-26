@@ -39,6 +39,10 @@
                 <TextBlock Classes="header-status error"
                            IsVisible="{Binding HasLogLoadError}"
                            Text="{Binding LogLoadErrorMessage}" />
+                <TextBlock Classes="header-status error"
+                           MaxLines="0"
+                           IsVisible="{Binding HasLogClearError}"
+                           Text="{Binding LogClearErrorMessage}" />
             </StackPanel>
 
             <Button AutomationProperties.Name="Закрыть" Grid.Column="1"

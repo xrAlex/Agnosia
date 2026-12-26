@@ -189,7 +189,7 @@ internal sealed class AndroidDashboardReader(AndroidActivityCommandGateway comma
         var diagnostics = AndroidWorkProfileDiagnosticsReader.Read(activity);
         if (!diagnostics.ManagedProfileExists) return OperationResult.Success(string.Empty);
         if (!CanAttemptWorkProfileOwnerCheck(diagnostics))
-            return OperationResult.Failure("Журнал личного профиля очищен. Для очистки рабочего профиля включите его и повторите попытку.");
+            return OperationResult.Failure("Очищен только личный журнал. Повторите очистку, когда рабочий профиль будет доступен.");
 
         var envelope = new AndroidCommandEnvelope(Guid.NewGuid(), AndroidCommandKind.ClearLogs,
             AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive,

@@ -117,6 +117,68 @@ public sealed class DashboardWorkspaceLogTests
     }
 
     [Fact]
+    public async Task A_partial_clear_warns_in_the_open_log_and_preserves_access_to_remaining_entries()
+    {
+        var services = new TestPlatformServices
+        {
+            RecentLogs = [OldEntry()],
+            ClearLogsHandler = () => Task.FromResult(OperationResult.Failure("work archive unavailable"))
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        owner.LoggingEnabled = true;
+        await owner.OpenLogsCommand.ExecuteAsync(null);
+        await ClearAsync(owner);
+
+        Assert.Equal("work archive unavailable", owner.LogClearErrorMessage);
+        Assert.Contains("old-event", owner.LogOutput);
+        Assert.False(owner.HasLogLoadError);
+        Assert.False(owner.StatusIsError);
+
+        services.ClearLogsHandler = null;
+        await ClearAsync(owner);
+        Assert.False(owner.HasLogClearError);
+        Assert.DoesNotContain("old-event", owner.LogOutput);
+    }
+
+    [Fact]
+    public async Task Failed_clear_does_not_report_success_or_expose_exception_details()
+    {
+        var services = new TestPlatformServices { ClearLogsHandler = () => throw new IOException("private path") };
+        var owner = TestWorkspaceFactory.Create(services);
+        owner.LoggingEnabled = true;
+        await owner.OpenLogsCommand.ExecuteAsync(null);
+        await ClearAsync(owner);
+
+        Assert.True(owner.HasLogClearError);
+        Assert.DoesNotContain("private path", owner.LogClearErrorMessage);
+        owner.CloseLogsCommand.Execute(null);
+        Assert.False(owner.HasLogClearError);
+    }
+
+    [Fact]
+    public async Task Reopening_during_clear_loads_the_remaining_logs_without_the_old_dialog_error()
+    {
+        var clear = new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices
+        {
+            RecentLogs = [OldEntry()],
+            ClearLogsHandler = () => clear.Task
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        owner.LoggingEnabled = true;
+        await owner.OpenLogsCommand.ExecuteAsync(null);
+        var clearing = ClearAsync(owner);
+        owner.CloseLogsCommand.Execute(null);
+        await owner.OpenLogsCommand.ExecuteAsync(null);
+        clear.SetResult(OperationResult.Failure("Old failure"));
+        await clearing;
+
+        Assert.Contains("old-event", owner.LogOutput);
+        Assert.False(owner.HasLogClearError);
+        Assert.NotEqual("Old failure", owner.StatusMessage);
+    }
+
+    [Fact]
     public async Task Failed_archive_clear_is_reported()
     {
         var services = new TestPlatformServices

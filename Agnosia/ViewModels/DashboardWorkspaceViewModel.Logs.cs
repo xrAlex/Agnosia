@@ -16,6 +16,19 @@ public partial class DashboardWorkspaceViewModel
 
     public bool HasLogLoadError => LogLoadErrorMessage.Length > 0;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLogClearError))]
+    public partial string LogClearErrorMessage { get; private set; } = string.Empty;
+
+    public bool HasLogClearError => LogClearErrorMessage.Length > 0;
+
+    partial void OnIsLogWindowOpenChanged(bool value)
+    {
+        _logGeneration++;
+        LogClearErrorMessage = string.Empty;
+        LogLoadErrorMessage = string.Empty;
+    }
+
     [RelayCommand]
     private async Task OpenLogsAsync()
     {
@@ -32,22 +45,31 @@ public partial class DashboardWorkspaceViewModel
     [RelayCommand]
     private async Task ClearLogsAsync()
     {
+        const string fallback = "Не удалось полностью очистить журнал. Повторите попытку, когда рабочий профиль доступен.";
         _clearingLogs = true;
+        LogClearErrorMessage = string.Empty;
+        LogLoadErrorMessage = string.Empty;
         ClearDisplayedLogs();
+        var generation = _logGeneration;
+        OperationResult result;
         try
         {
-            var result = await Task.Run(() => _platformEventLogReader.ClearRecentLogsAsync());
-            if (!result.Succeeded) StatusMessage = result.Message;
+            result = await Task.Run(() => _platformEventLogReader.ClearRecentLogsAsync());
         }
         catch (Exception)
         {
-            StatusMessage = "Не удалось полностью очистить журнал. Повторите попытку, когда рабочий профиль доступен.";
+            result = OperationResult.Failure(fallback);
         }
         finally
         {
-            ClearDisplayedLogs();
             _clearingLogs = false;
         }
+
+        if (generation == _logGeneration && !result.Succeeded)
+            StatusMessage = LogClearErrorMessage = string.IsNullOrWhiteSpace(result.Message) ? fallback : result.Message;
+
+        // A partial clear can leave entries in either archive. A reopened log also missed its initial load.
+        if (!result.Succeeded || generation != _logGeneration) await ReloadPlatformLogsAsync();
     }
 
     private void ClearDisplayedLogs()
