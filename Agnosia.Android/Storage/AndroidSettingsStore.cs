@@ -36,16 +36,19 @@ public static class AndroidSettingsStore
         AgnosiaRuntime.Initialize(activity);
 
         var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
-        var loggingChanged = storage.GetBoolean(StorageKeys.LoggingEnabled, true) != settings.LoggingEnabled;
+        var loggingChanged = false;
         var fileShuttleChanged = includeModuleSettings &&
                                  storage.GetBoolean(StorageKeys.CrossProfileFileShuttleEnabled) !=
                                  settings.CrossProfileFileShuttleEnabled;
         var vpnAfterFreezeClientChanged = LoadVpnAfterWorkFreezeClient(storage) != settings.VpnAfterWorkFreezeClient;
-        var (booleans, strings) = AndroidSettingsWrite.Create(settings, includeModuleSettings);
-
         var manager = ServiceRegistry.GetRequiredService<SettingsManager>();
-        await Task.Run(() => manager.PersistSnapshot(() => storage.SetValues(booleans, strings)), cancellationToken)
-            .ConfigureAwait(false);
+        await Task.Run(() => manager.PersistSnapshot(() =>
+        {
+            // Compare and queue under the same lock so an overlapping save cannot leave an older pending value.
+            loggingChanged = storage.GetBoolean(StorageKeys.LoggingEnabled, true) != settings.LoggingEnabled;
+            var (booleans, strings) = AndroidSettingsWrite.Create(settings, includeModuleSettings, loggingChanged);
+            storage.SetValues(booleans, strings);
+        }), cancellationToken).ConfigureAwait(false);
 
         if (loggingChanged && !settings.LoggingEnabled) AndroidAppLogArchive.Clear(activity);
         if (fileShuttleChanged) AgnosiaUtilities.ApplyCrossProfileFileShuttleComponentState(activity);

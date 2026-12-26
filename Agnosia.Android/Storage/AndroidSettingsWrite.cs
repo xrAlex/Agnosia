@@ -26,7 +26,7 @@ internal static class AndroidSettingsWrite
     }
 
     public static (Dictionary<string, bool> Booleans, Dictionary<string, string> Strings) Create(
-        AppSettingsSnapshot settings, bool includeModuleSettings)
+        AppSettingsSnapshot settings, bool includeModuleSettings, bool loggingChanged)
     {
         var booleans = new Dictionary<string, bool>
         {
@@ -38,9 +38,11 @@ internal static class AndroidSettingsWrite
             [StorageKeys.VpnAfterWorkFreezeClient] = settings.VpnAfterWorkFreezeClient.ToString(),
             [StorageKeys.TunguskaAutomationToken] = AndroidSettingsContract.NormalizeTunguskaAutomationToken(settings.TunguskaAutomationToken),
             [StorageKeys.AppTheme] = settings.Theme.ToString(),
-            [StorageKeys.CommandTransportPreference] = settings.CommandTransport.ToString(),
-            [PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)] = settings.LoggingEnabled ? "true" : "false"
+            [StorageKeys.CommandTransportPreference] = settings.CommandTransport.ToString()
         };
+
+        if (includeModuleSettings || loggingChanged)
+            strings[PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)] = settings.LoggingEnabled ? "true" : "false";
 
         // An older dashboard save may finish after a module toggle. Leave both its value and retry intact.
         if (includeModuleSettings)

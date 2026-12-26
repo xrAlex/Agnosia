@@ -21,7 +21,7 @@ public sealed class AndroidSettingsWriteTests
     [Fact]
     public void Dashboard_save_leaves_module_values_and_pending_retries_untouched()
     {
-        var (booleans, strings) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: false);
+        var (booleans, strings) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: false, loggingChanged: true);
 
         Assert.DoesNotContain(StorageKeys.DisableVpnBeforeWorkLaunch, booleans.Keys);
         Assert.DoesNotContain(StorageKeys.EnableVpnAfterWorkFreeze, booleans.Keys);
@@ -33,6 +33,16 @@ public sealed class AndroidSettingsWriteTests
         Assert.Equal("false", strings[PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)]);
         Assert.Equal("Tunguska", strings[StorageKeys.VpnAfterWorkFreezeClient]);
         Assert.Equal("test", strings[StorageKeys.TunguskaAutomationToken]);
+    }
+
+    [Fact]
+    public void Local_preferences_do_not_enqueue_unchanged_logging_or_replace_pending_values()
+    {
+        var (_, strings) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: false, loggingChanged: false);
+
+        Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled), strings.Keys);
+        Assert.Equal(Settings.Theme.ToString(), strings[StorageKeys.AppTheme]);
+        Assert.Equal(Settings.CommandTransport.ToString(), strings[StorageKeys.CommandTransportPreference]);
     }
 
     [Fact]
@@ -56,11 +66,12 @@ public sealed class AndroidSettingsWriteTests
     [Fact]
     public void Full_snapshot_still_includes_module_values_and_work_profile_updates()
     {
-        var (booleans, strings) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: true);
+        var (booleans, strings) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: true, loggingChanged: false);
 
         Assert.True(booleans[StorageKeys.DisableVpnBeforeWorkLaunch]);
         Assert.True(booleans[StorageKeys.EnableVpnAfterWorkFreeze]);
         Assert.True(booleans[StorageKeys.CrossProfileFileShuttleEnabled]);
+        Assert.Equal("false", strings[PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)]);
         Assert.Equal("true", strings[PendingBooleanSettingsSync.Key(StorageKeys.DisableVpnBeforeWorkLaunch)]);
         Assert.Equal("true", strings[PendingBooleanSettingsSync.Key(StorageKeys.CrossProfileFileShuttleEnabled)]);
     }
