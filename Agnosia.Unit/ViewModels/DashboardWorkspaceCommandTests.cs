@@ -8,6 +8,122 @@ namespace Agnosia.Unit.ViewModels;
 
 public sealed class DashboardWorkspaceCommandTests
 {
+    [Fact]
+    public async Task App_feedback_is_scoped_to_open_card_and_cleared_on_retry()
+    {
+        var services = new TestPlatformServices
+        {
+            LaunchHandler = (_, _) => Task.FromResult(OperationResult.Failure("VpnGuardClientMissing"))
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        var app = CreatePersonalApp(workspace);
+        var other = CreateWorkApp(workspace);
+        app.OpenControlsCommand.Execute(null);
+        await app.LaunchCommand.ExecuteAsync(null);
+        Assert.Equal("VpnGuardClientMissing", app.OperationFeedback);
+        Assert.Null(other.OperationFeedback);
+
+        workspace.StatusMessage = "Updated";
+        Assert.Equal("VpnGuardClientMissing", app.OperationFeedback);
+        services.LaunchHandler = (_, _) => Task.FromResult(OperationResult.Success(""));
+        await app.LaunchCommand.ExecuteAsync(null);
+        Assert.Null(app.OperationFeedback);
+        app.CloseControlsCommand.Execute(null);
+        app.OpenControlsCommand.Execute(null);
+        Assert.Null(app.OperationFeedback);
+    }
+
+    [Fact]
+    public async Task App_feedback_handles_exception_and_empty_failure()
+    {
+        var services = new TestPlatformServices
+        {
+            LaunchHandler = (_, _) => throw new InvalidOperationException()
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        var app = CreatePersonalApp(workspace);
+        app.OpenControlsCommand.Execute(null);
+        await app.LaunchCommand.ExecuteAsync(null);
+        Assert.Equal("GenericOperationFailed", app.OperationFeedback);
+        services.LaunchHandler = (_, _) => Task.FromResult(OperationResult.Failure(""));
+        await app.LaunchCommand.ExecuteAsync(null);
+        Assert.Equal("GenericOperationFailed", app.OperationFeedback);
+    }
+
+    [Fact]
+    public async Task Late_app_failure_does_not_appear_in_reopened_or_other_card()
+    {
+        var pending = new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices { LaunchHandler = (_, _) => pending.Task };
+        var workspace = TestWorkspaceFactory.Create(services);
+        var app = CreatePersonalApp(workspace);
+        var other = CreateWorkApp(workspace);
+        app.OpenControlsCommand.Execute(null);
+        var launch = app.LaunchCommand.ExecuteAsync(null);
+        app.CloseControlsCommand.Execute(null);
+        other.OpenControlsCommand.Execute(null);
+        app.OpenControlsCommand.Execute(null);
+        pending.SetResult(OperationResult.Failure("LateFailure"));
+        await launch;
+        Assert.Null(app.OperationFeedback);
+        Assert.Null(other.OperationFeedback);
+    }
+
+    [Fact]
+    public async Task Rejected_overlapping_operation_does_not_change_other_card_feedback()
+    {
+        var pending = new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices { LaunchHandler = (_, _) => pending.Task };
+        var workspace = TestWorkspaceFactory.Create(services);
+        var first = CreatePersonalApp(workspace);
+        var second = CreatePersonalApp(workspace);
+        first.OpenControlsCommand.Execute(null);
+        var launch = first.LaunchCommand.ExecuteAsync(null);
+        second.OpenControlsCommand.Execute(null);
+        await second.LaunchCommand.ExecuteAsync(null);
+        Assert.Null(second.OperationFeedback);
+        pending.SetResult(OperationResult.Failure("FirstFailure"));
+        await launch;
+        Assert.Null(second.OperationFeedback);
+        Assert.Null(first.OperationFeedback);
+    }
+
+    [Theory]
+    [InlineData(true, "CloneRejected")]
+    [InlineData(false, "WorkCopyNotConfirmed")]
+    public async Task Move_failure_is_reported_in_its_card(bool cloningFails, string message)
+    {
+        var services = new TestPlatformServices
+        {
+            CloneHandler = (_, _) => Task.FromResult(
+                cloningFails ? OperationResult.Failure(message) : OperationResult.Success("")),
+            VerifyWorkCopyHandler = (_, _) => Task.FromResult(OperationResult.Failure(message))
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        var app = CreatePersonalApp(workspace);
+        app.OpenControlsCommand.Execute(null);
+        await app.MoveToWorkCommand.ExecuteAsync(null);
+        Assert.Equal(message, app.OperationFeedback);
+        Assert.Empty(services.UninstallRequests);
+    }
+
+    [Fact]
+    public async Task Partial_move_without_platform_error_explains_that_the_personal_copy_remains()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            CloneHandler = (_, _) => Task.FromResult(OperationResult.Success("")),
+            UninstallHandler = (_, _) => Task.FromResult(OperationResult.Failure(" "))
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        var app = CreatePersonalApp(workspace);
+        app.OpenControlsCommand.Execute(null);
+        await app.MoveToWorkCommand.ExecuteAsync(null);
+        Assert.Equal("MoveSourceDeleteFailed", app.OperationFeedback);
+        Assert.Equal(app.OperationFeedback, workspace.StatusMessage);
+    }
+
     private static readonly AppCommandCase[] AppCommandCases =
     [
         new(

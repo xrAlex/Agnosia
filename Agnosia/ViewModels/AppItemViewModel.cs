@@ -8,6 +8,14 @@ namespace Agnosia.ViewModels;
 
 public partial class AppItemViewModel : ObservableObject, IDisposable
 {
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOperationFeedback))]
+    public partial string? OperationFeedback { get; private set; }
+
+    public bool HasOperationFeedback => !string.IsNullOrWhiteSpace(OperationFeedback);
+
+    internal void SetOperationFeedback(string? message) => OperationFeedback = message;
+
     private static readonly TimeSpan[] IconRetryDelays =
     [
         TimeSpan.FromSeconds(2),

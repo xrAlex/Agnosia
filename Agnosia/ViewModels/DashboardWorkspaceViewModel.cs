@@ -12,6 +12,7 @@ namespace Agnosia.ViewModels;
 
 public partial class DashboardWorkspaceViewModel : ObservableObject
 {
+    private long _appControlGeneration;
     private const int SearchRefreshDelayMs = 150;
     private const int SettingsSaveDelayMs = 350;
     private const int OnboardingMonitorDelayMs = 1500;
@@ -902,6 +903,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     internal void OpenAppControl(AppItemViewModel app)
     {
+        ++_appControlGeneration;
+        app.SetOperationFeedback(null);
         SelectedApp = app;
         IsAppControlWindowOpen = true;
         _ = app.RefreshRiskAsync();
@@ -933,6 +936,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     internal void CloseAppControl()
     {
+        ++_appControlGeneration;
+        SelectedApp?.SetOperationFeedback(null);
         IsAppControlWindowOpen = false;
         SelectedApp = null;
     }
@@ -1127,6 +1132,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     internal async Task MoveToWorkAsync(AppItemViewModel app)
     {
         if (!app.CanMoveToWork || !TryBeginOperation()) return;
+        var feedback = CreateAppOperationFeedback(app);
+        feedback(null);
 
         try
         {
@@ -1136,6 +1143,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             {
                 StatusIsError = true;
                 StatusMessage = ResolveOperationMessage(cloneResult.Message, "CloneFailed");
+                feedback(StatusMessage);
                 return;
             }
 
@@ -1144,6 +1152,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             {
                 StatusIsError = true;
                 StatusMessage = ResolveOperationMessage(verificationResult.Message, "MoveToWorkFailed");
+                feedback(StatusMessage);
                 return;
             }
 
@@ -1151,12 +1160,16 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             StatusIsError = !uninstallResult.Succeeded;
             StatusMessage = uninstallResult.Succeeded
                 ? "MovedToWork"
-                : $"MovedToWorkDeleteFailed|{ResolveOperationMessage(uninstallResult.Message, "DeleteFailed")}";
+                : string.IsNullOrWhiteSpace(uninstallResult.Message)
+                    ? "MoveSourceDeleteFailed"
+                    : $"MovedToWorkDeleteFailed|{uninstallResult.Message}";
+            if (!uninstallResult.Succeeded) feedback(StatusMessage);
         }
         catch (Exception ex)
         {
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "MoveToWorkFailed");
+            feedback(StatusMessage);
         }
         finally
         {
@@ -1172,6 +1185,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             {
                 StatusIsError = true;
                 StatusMessage = ResolveExceptionMessage(ex, "RefreshAfterOpFailed");
+                feedback(StatusMessage);
             }
             catch (Exception)
             {
@@ -1541,6 +1555,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         Func<AppSnapshot, AppSnapshot>? updateLocalSnapshot = null,
         bool refreshOnFailure = false)
     {
+        var feedback = CreateAppOperationFeedback(app);
         return RunOperationAsync(
             () => operation(app.Snapshot),
             successFallback,
@@ -1549,7 +1564,18 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             refreshOnSuccess: refreshOnSuccess,
             applyLocalSuccess: updateLocalSnapshot is null
                 ? null
-                : () => ApplyLocalAppSnapshot(app, updateLocalSnapshot));
+                : () => ApplyLocalAppSnapshot(app, updateLocalSnapshot),
+            appFeedback: feedback);
+    }
+
+    private Action<string?> CreateAppOperationFeedback(AppItemViewModel app)
+    {
+        var generation = _appControlGeneration;
+        return message =>
+        {
+            if (generation == _appControlGeneration && IsAppControlWindowOpen && ReferenceEquals(SelectedApp, app))
+                app.SetOperationFeedback(message);
+        };
     }
 
     private void EnsureSelectedSectionIsAvailable()
@@ -1571,9 +1597,11 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         bool useBusyIndicator,
         bool refreshOnFailure = false,
         bool refreshOnSuccess = true,
-        Action? applyLocalSuccess = null)
+        Action? applyLocalSuccess = null,
+        Action<string?>? appFeedback = null)
     {
         if (!TryBeginOperation()) return;
+        appFeedback?.Invoke(null);
 
         if (useBusyIndicator) BeginBusy();
 
@@ -1582,6 +1610,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             var result = await operation();
             StatusIsError = !result.Succeeded;
             StatusMessage = string.IsNullOrWhiteSpace(result.Message) ? successFallback : result.Message;
+            if (!result.Succeeded)
+                appFeedback?.Invoke(string.IsNullOrWhiteSpace(result.Message) ? "GenericOperationFailed" : result.Message);
 
             if (result.Succeeded)
             {
@@ -1612,6 +1642,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         {
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "GenericOperationFailed");
+            appFeedback?.Invoke(StatusMessage);
         }
         finally
         {

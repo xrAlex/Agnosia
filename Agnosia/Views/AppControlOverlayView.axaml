@@ -60,7 +60,19 @@
                                         </Button>
                                     </Grid>
 
-                                    <Border Grid.Row="1" Classes="divider" />
+                                    <StackPanel Grid.Row="1" Spacing="12">
+                                        <Border Classes="divider" />
+                                        <Border Classes="surface-card compact"
+                                                BorderBrush="{StaticResource AppRiskDangerousBrush}"
+                                                BorderThickness="1"
+                                                IsVisible="{Binding HasOperationFeedback}">
+                                            <ScrollViewer MaxHeight="116" HorizontalScrollBarVisibility="Disabled">
+                                                <TextBlock Classes="page-caption"
+                                                           TextWrapping="Wrap"
+                                                           Text="{Binding OperationFeedback, Converter={StaticResource LocalizationConverter}}" />
+                                            </ScrollViewer>
+                                        </Border>
+                                    </StackPanel>
 
                                     <controls:FadingScrollViewer Grid.Row="2"
                                                   HorizontalScrollBarVisibility="Disabled"
