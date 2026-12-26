@@ -27,6 +27,9 @@ internal sealed class AndroidAppCommandCoordinator(
 
     public async Task<OperationResult> CloneAsync(AppSnapshot app, bool forMove, CancellationToken cancellationToken)
     {
+        if (app.Profile == ProfileKind.Personal && GetWorkPackageOperationError() is { } error)
+            return OperationResult.Failure(error);
+
         OperationResult result;
         var keepVisible = false;
         if (app.IsSystem && app.Profile == ProfileKind.Personal)
@@ -108,6 +111,9 @@ internal sealed class AndroidAppCommandCoordinator(
 
     public async Task<OperationResult> UninstallAsync(AppSnapshot app, CancellationToken cancellationToken)
     {
+        if (app.Profile == ProfileKind.Work && GetWorkPackageOperationError() is { } error)
+            return OperationResult.Failure(error);
+
         OperationResult result;
         if (app.IsSystem && app.Profile == ProfileKind.Work)
         {
@@ -527,6 +533,20 @@ internal sealed class AndroidAppCommandCoordinator(
             createResult.Data?.GetBooleanExtra(AndroidCommandContract.ResultHideImmediately, false) == true,
             createResult.Data?.GetStringExtra(AndroidCommandContract.ResultMessage)
             ?? "Подготовка ярлыка завершена.");
+    }
+
+    private string? GetWorkPackageOperationError()
+    {
+        try
+        {
+            return WorkProfileLaunchPreflight.ReadAvailability(commandRunner.CurrentActivity).PackageOperationError;
+        }
+        catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception))
+        {
+            // Unknown profile state leaves the decision to the actual package command.
+            Log.Warn(ActivityResultLogTag, $"Cannot check work profile pause state: {exception.GetType().Name}.");
+            return null;
+        }
     }
 
     private static Intent CreatePackageIntent(string action, AppSnapshot app)

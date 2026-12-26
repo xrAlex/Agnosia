@@ -8,6 +8,26 @@ namespace Agnosia.Unit.Android.Commands;
 public sealed class WorkProfileLaunchPreflightTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Paused_profile_rejects_package_commands_even_if_the_activity_resolves(bool resolvable)
+    {
+        var profile = new WorkProfileLaunchAvailability(true, true, resolvable);
+        Assert.Contains("на паузе", profile.PackageOperationError);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(null, true)]
+    [InlineData(false, false)]
+    [InlineData(null, false)]
+    public void Without_a_known_pause_the_specific_package_route_decides_availability(bool? quiet, bool resolvable)
+    {
+        var profile = new WorkProfileLaunchAvailability(resolvable, quiet, resolvable);
+        Assert.Null(profile.PackageOperationError);
+    }
+
+    [Theory]
     [InlineData(true, false, true)]
     [InlineData(true, null, true)]
     [InlineData(false, true, true)]

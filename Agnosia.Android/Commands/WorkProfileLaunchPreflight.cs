@@ -63,4 +63,11 @@ internal readonly record struct WorkAppLaunchPlan(OperationResult Result, bool I
 internal sealed record WorkProfileLaunchAvailability(
     bool ManagedProfileExists,
     bool? QuietModeEnabled,
-    bool CommandTargetResolvable);
+    bool CommandTargetResolvable)
+{
+    // A paused work profile can still resolve the command Activity but will not return an installer result.
+    public string? PackageOperationError =>
+        QuietModeEnabled == true
+            ? "Рабочий профиль на паузе. Включите рабочие приложения в Android и повторите действие."
+            : null;
+}

@@ -5,18 +5,22 @@ namespace Agnosia.Android.Commands;
 
 internal static partial class WorkProfileLaunchPreflight
 {
+    public static WorkProfileLaunchAvailability ReadAvailability(Context context)
+    {
+        var diagnostics = AndroidWorkProfileDiagnosticsReader.Read(context);
+        return new WorkProfileLaunchAvailability(
+            diagnostics.ManagedProfileExists,
+            diagnostics.QuietModeEnabled,
+            diagnostics.CommandTargetResolvable);
+    }
+
     public static AndroidAppLaunchResult? TryCreateFailure(
         Context context,
         AndroidAppLaunchResult launchResult)
     {
         try
         {
-            var diagnostics = AndroidWorkProfileDiagnosticsReader.Read(context);
-            var availability = new WorkProfileLaunchAvailability(
-                diagnostics.ManagedProfileExists,
-                diagnostics.QuietModeEnabled,
-                diagnostics.CommandTargetResolvable);
-            return Evaluate(launchResult, availability);
+            return Evaluate(launchResult, ReadAvailability(context));
         }
         catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception))
         {
