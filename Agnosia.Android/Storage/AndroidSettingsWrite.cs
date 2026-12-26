@@ -13,8 +13,13 @@ internal static class AndroidSettingsWrite
         [StorageKeys.RiskEngineEnabled] = true
     };
 
-    public static Dictionary<string, string> ForNewWorkProfile(Func<string, bool, bool> read)
+    public static (Dictionary<string, bool> Booleans, Dictionary<string, string> Pending) ForNewWorkProfile(
+        Func<string, bool, bool> read)
     {
+        // Lockdown reflects a policy applied to a specific profile, not a transferable preference.
+        var booleans = new Dictionary<string, bool>();
+        if (read(StorageKeys.LockdownEnabled, false)) booleans[StorageKeys.LockdownEnabled] = false;
+
         var pending = new Dictionary<string, string>();
         foreach (var (name, fallback) in WorkProfileDefaults)
         {
@@ -22,7 +27,7 @@ internal static class AndroidSettingsWrite
             if (value != fallback) pending[PendingBooleanSettingsSync.Key(name)] = value ? "true" : "false";
         }
 
-        return pending;
+        return (booleans, pending);
     }
 
     public static (Dictionary<string, bool> Booleans, Dictionary<string, string> Strings) Create(

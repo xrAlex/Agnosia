@@ -48,8 +48,9 @@ public sealed class AndroidSettingsWriteTests
     [Fact]
     public void New_work_profile_starts_with_current_preferences_even_after_the_old_profile_acknowledged_them()
     {
-        var pending = AndroidSettingsWrite.ForNewWorkProfile((_, fallback) => !fallback);
+        var (booleans, pending) = AndroidSettingsWrite.ForNewWorkProfile((_, fallback) => !fallback);
 
+        Assert.False(booleans[StorageKeys.LockdownEnabled]);
         Assert.Equal("true", pending[PendingBooleanSettingsSync.Key(StorageKeys.DisableVpnBeforeWorkLaunch)]);
         Assert.Equal("true", pending[PendingBooleanSettingsSync.Key(StorageKeys.CrossProfileFileShuttleEnabled)]);
         Assert.Equal("false", pending[PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)]);
@@ -60,7 +61,25 @@ public sealed class AndroidSettingsWriteTests
     [Fact]
     public void A_first_install_with_defaults_requires_no_extra_work_profile_commands()
     {
-        Assert.Empty(AndroidSettingsWrite.ForNewWorkProfile((_, fallback) => fallback));
+        var (booleans, pending) = AndroidSettingsWrite.ForNewWorkProfile((_, fallback) => fallback);
+
+        Assert.Empty(booleans);
+        Assert.Empty(pending);
+    }
+
+    [Fact]
+    public void Replacing_a_profile_resets_its_lockdown_indicator_without_enabling_a_new_vpn()
+    {
+        var (booleans, pending) = AndroidSettingsWrite.ForNewWorkProfile(
+            (name, fallback) => name == StorageKeys.LockdownEnabled || fallback);
+
+        var reset = Assert.Single(booleans);
+        Assert.Equal(StorageKeys.LockdownEnabled, reset.Key);
+        Assert.False(reset.Value);
+        Assert.Empty(pending);
+
+        var (saved, _) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: true, loggingChanged: false);
+        Assert.DoesNotContain(StorageKeys.LockdownEnabled, saved.Keys);
     }
 
     [Fact]

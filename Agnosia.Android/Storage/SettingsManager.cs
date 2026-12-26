@@ -27,8 +27,8 @@ public sealed class SettingsManager
         // A previous work profile may already have acknowledged every setting.
         PersistSnapshot(() =>
         {
-            var pending = AndroidSettingsWrite.ForNewWorkProfile(storage.GetBoolean);
-            if (pending.Count > 0) storage.SetValues(new Dictionary<string, bool>(), pending);
+            var (booleans, pending) = AndroidSettingsWrite.ForNewWorkProfile(storage.GetBoolean);
+            if (booleans.Count > 0 || pending.Count > 0) storage.SetValues(booleans, pending);
         });
     }
 
