@@ -43,6 +43,7 @@
         <package android:name="com.leadaxe.lxbox"/>
         <package android:name="com.nebula.karing"/>
         <package android:name="com.zaneschepke.wireguardautotunnel"/>
+        <package android:name="com.nb4a.throne"/>
     </queries>
 
     <application android:label="@string/app_name"

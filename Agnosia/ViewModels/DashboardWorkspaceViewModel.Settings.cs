@@ -148,7 +148,8 @@ public partial class DashboardWorkspaceViewModel
             new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.V2RayTun, "v2RayTun"),
             new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.LxBox, "L×Box"),
             new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.Karing, "Karing"),
-            new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.WgTunnel, "WG Tunnel")
+            new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.WgTunnel, "WG Tunnel"),
+            new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.Throne, "Throne")
         ];
     }
 

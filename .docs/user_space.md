@@ -219,11 +219,13 @@ Lockdown блокирует интернет выбранным приложен
 
 ### Поддерживаемые VPN-клиенты
 
-Поддерживаются FlClash (`com.follow.clash`), FlClashX, Clash Meta, Happ, Tunguska, INCY, Exclave, husi, NekoBox+, v2rayNG, olcng, v2RayTun, L×Box, Karing и WG Tunnel. Для v2rayNG и olcng Agnosia сначала пробует обычную версию, затем F-Droid. L×Box из F-Droid использует тот же пакет `com.leadaxe.lxbox`, что и обычная сборка.
+Поддерживаются FlClash (`com.follow.clash`), FlClashX, Clash Meta, Happ, Tunguska, INCY, Exclave, husi, NekoBox+, v2rayNG, olcng, v2RayTun, L×Box, Karing, WG Tunnel и Throne. Для v2rayNG и olcng Agnosia сначала пробует обычную версию, затем F-Droid. L×Box из F-Droid использует тот же пакет `com.leadaxe.lxbox`, что и обычная сборка.
 
 Для L×Box включите в настройках приложения **Автоматизация → Принимать команды автоматизации**. Перед первым автоматическим запуском подключите VPN вручную и подтвердите системный запрос. Если в Karing задан список разрешённых отправителей команд, добавьте в него `com.agnosia.app`.
 
 Для Tunguska нужно дополнительно указать токен автоматизации. Без него Agnosia не сможет отправить команду запуска.
+
+В **Throne** выберите режим **VPN**. После импорта нажмите на нужный профиль и подключите его вручную, чтобы подтвердить запрос Android. После заморозки Agnosia вызывает [команду включения Throne](https://throneproj.github.io/android/widgets/#automation) для выбранного в клиенте профиля. Эта команда оставляет действующее подключение включённым.
 
 Для **WG Tunnel** один раз подключите туннель вручную и подтвердите запрос VPN в Android. В WG Tunnel откройте **Настройки → Интеграция с Android → Внешнее управление**, включите его и нажмите на строку [«Ключ доступа»](https://wgtunnel.com/docs/android/integrations/), чтобы скопировать ключ. В Agnosia выберите WG Tunnel и нажмите **«Вставить»**. После смены ключа обновите его в Agnosia. Проверить правильность ключа до запуска клиента нельзя.
 

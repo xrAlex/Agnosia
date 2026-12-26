@@ -75,6 +75,11 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
 
     public bool IsWgTunnelSettingsVisible => _owner.IsWgTunnelSettingsVisible;
 
+    public string? VpnClientSetupHint =>
+        EnableVpnAfterWorkFreeze && _owner.IsVpnAfterFreezeClientSelected(VpnAutomationClientKind.Throne)
+            ? "В Throne выберите режим VPN и нужный профиль. Подключитесь вручную и подтвердите системный запрос Android."
+            : null;
+
     public string WgTunnelKey
     {
         get => _owner.WgTunnelKey;
@@ -125,6 +130,7 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
         OnPropertyChanged(nameof(IsTunguskaAutomationTokenVisible));
         OnPropertyChanged(nameof(TunguskaAutomationToken));
         OnPropertyChanged(nameof(IsWgTunnelSettingsVisible));
+        OnPropertyChanged(nameof(VpnClientSetupHint));
         OnPropertyChanged(nameof(WgTunnelKey));
         OnPropertyChanged(nameof(WgTunnelName));
     }

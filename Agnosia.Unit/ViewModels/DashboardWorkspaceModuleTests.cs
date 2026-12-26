@@ -615,6 +615,29 @@ public sealed class DashboardWorkspaceModuleTests
         Assert.Equal(AgnosiaModuleState.Disabled, viewModel.Modules.Single().State);
     }
 
+    [Theory]
+    [InlineData(VpnAutomationClientKind.Throne, "Throne")]
+    public async Task Enable_shortcut_setup_hint_follows_the_selected_client_and_restore_setting(
+        VpnAutomationClientKind kind, string expected)
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.VpnGuardModule(true, AgnosiaModuleState.Enabled)]
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        var guard = viewModel.Modules.Single();
+        guard.OpenCommand.Execute(null);
+        Assert.Null(guard.VpnClientSetupHint);
+        guard.VpnAfterFreezeClientOptions.Single(o => o.Kind == kind).SelectCommand.Execute(null);
+        Assert.Contains(expected, guard.VpnClientSetupHint);
+        Assert.False(guard.IsToggleOnlyVpnAfterFreezeWarningVisible);
+        Assert.False(guard.IsWgTunnelSettingsVisible);
+        viewModel.EnableVpnAfterWorkFreeze = false;
+        Assert.Null(guard.VpnClientSetupHint);
+    }
+
     [Fact]
     public async Task Wg_tunnel_settings_survive_switching_clients_without_sharing_the_tunguska_token()
     {

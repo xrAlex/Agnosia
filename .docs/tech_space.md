@@ -624,6 +624,7 @@ WorkLaunchUnconfirmedException отличает потерю acknowledgement/о�
 | Happ | Toggle broadcast. |
 | Tunguska | Activity command с automation token. |
 | WG Tunnel | Явный broadcast `com.zaneschepke.wireguardautotunnel.START_TUNNEL` на `com.zaneschepke.wireguardautotunnel.core.broadcast.RemoteControlReceiver` стабильной версии. Обязательный `key` и необязательный `tunnelName` остаются в личном профиле. Без ключа проверка до отключения VPN завершается ошибкой. |
+| Throne | Явная Activity `com.nb4a.throne/io.nekohasekai.sagernet.ui.QuickEnableShortcut` с `ACTION_MAIN` для [включения выбранного профиля](https://throneproj.github.io/android/widgets/#automation). |
 | INCY | Start broadcast. |
 | Exclave | Quick toggle Activity. |
 | husi | Quick toggle Activity. |

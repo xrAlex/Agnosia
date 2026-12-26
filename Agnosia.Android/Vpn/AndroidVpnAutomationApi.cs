@@ -99,6 +99,9 @@ public static class AndroidVpnAutomationApi
             string.Empty,
             activityClassName: "io.nekohasekai.sagernet.QuickToggleShortcut",
             requireExplicitActivity: true),
+        ..VpnEnableShortcut.Clients.Select(client => new VpnClientDefinition(
+            client.Kind, client.DisplayName, client.PackageName, Intent.ActionMain,
+            ActivityClassName: client.ActivityClassName, RequireExplicitActivity: true)),
         ..VpnTaskerClientCatalog.Clients.Select(client => new VpnClientDefinition(
             client.Kind,
             client.DisplayName,

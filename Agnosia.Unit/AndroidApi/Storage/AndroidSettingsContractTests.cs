@@ -51,6 +51,7 @@ public sealed class AndroidSettingsContractTests
     [InlineData("lxbox", VpnAutomationClientKind.LxBox)]
     [InlineData("KARING", VpnAutomationClientKind.Karing)]
     [InlineData("wgtunnel", VpnAutomationClientKind.WgTunnel)]
+    [InlineData("throne", VpnAutomationClientKind.Throne)]
     public void ParseVpnAfterWorkFreezeClient_accepts_saved_client_names_case_insensitively(
         string savedValue,
         VpnAutomationClientKind expected)

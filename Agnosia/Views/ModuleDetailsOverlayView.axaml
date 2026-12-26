@@ -151,6 +151,10 @@
                                                            Text="Выбранный клиент поддерживает только toggle-команду: если VPN уже включен, она может выключить подключение." />
                                             </Border>
 
+                                            <TextBlock Classes="page-caption"
+                                                       IsVisible="{Binding VpnClientSetupHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                       Text="{Binding VpnClientSetupHint}" />
+
                                             <StackPanel IsVisible="{Binding IsTunguskaAutomationTokenVisible}"
                                                         Spacing="6">
                                                 <TextBlock Classes="page-caption"

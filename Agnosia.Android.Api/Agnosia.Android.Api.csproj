@@ -28,6 +28,7 @@
         <Compile Include="Storage\StorageKeys.cs"/>
         <Compile Include="Vpn\VpnTaskerClientCatalog.cs"/>
         <Compile Include="Vpn\WgTunnelAutomation.cs"/>
+        <Compile Include="Vpn\VpnEnableShortcut.cs"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -20,5 +20,6 @@ public enum VpnAutomationClientKind
     LxBox,
     Karing,
     FlClashX,
-    WgTunnel
+    WgTunnel,
+    Throne
 }
