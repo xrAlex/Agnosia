@@ -5,6 +5,7 @@
              xmlns:vm="using:Agnosia.ViewModels"
              xmlns:views="using:Agnosia.Views"
              xmlns:controls="using:Agnosia.Controls"
+             xmlns:input="using:Avalonia.Input.TextInput"
              mc:Ignorable="d"
              x:Class="Agnosia.Views.ModuleDetailsOverlayView"
              x:DataType="vm:DashboardWorkspaceViewModel"
@@ -156,7 +157,35 @@
                                                            Text="Токен Tunguska Automation" />
                                                 <TextBox PlaceholderText="automation_token"
                                                          PasswordChar="*"
+                                                         input:TextInputOptions.ContentType="Password"
+                                                         input:TextInputOptions.IsSensitive="True"
                                                          Text="{Binding TunguskaAutomationToken}" />
+                                            </StackPanel>
+
+                                            <StackPanel IsVisible="{Binding IsWgTunnelSettingsVisible}"
+                                                        Spacing="6">
+                                                <TextBlock Classes="page-caption"
+                                                           Text="Включите удалённое управление в WG Tunnel и скопируйте ключ из его настроек." />
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <TextBox x:Name="WgTunnelKeyBox"
+                                                             PlaceholderText="Ключ доступа"
+                                                             AutomationProperties.Name="Ключ удалённого управления WG Tunnel"
+                                                             PasswordChar="*"
+                                                             input:TextInputOptions.ContentType="Password"
+                                                             input:TextInputOptions.IsSensitive="True"
+                                                             Text="{Binding WgTunnelKey}" />
+                                                    <Button Grid.Column="1" Classes="compact-action"
+                                                            AutomationProperties.Name="Вставить ключ WG Tunnel"
+                                                            Tag="{Binding #WgTunnelKeyBox}"
+                                                            Click="OnPasteKeyClick">
+                                                        <TextBlock Classes="button-label" Text="Вставить" />
+                                                    </Button>
+                                                </Grid>
+                                                <TextBox PlaceholderText="Имя туннеля (необязательно)"
+                                                         AutomationProperties.Name="Имя туннеля WG Tunnel"
+                                                         Text="{Binding WgTunnelName}" />
+                                                <TextBlock Classes="page-caption"
+                                                           Text="Если имя пустое или не совпадает, WG Tunnel может запустить туннель по умолчанию." />
                                             </StackPanel>
 
                                             <Border Classes="divider" />

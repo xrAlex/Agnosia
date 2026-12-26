@@ -623,6 +623,7 @@ WorkLaunchUnconfirmedException отличает потерю acknowledgement/о�
 | Clash Meta for Android | Explicit Activity command. |
 | Happ | Toggle broadcast. |
 | Tunguska | Activity command с automation token. |
+| WG Tunnel | Явный broadcast `com.zaneschepke.wireguardautotunnel.START_TUNNEL` на `com.zaneschepke.wireguardautotunnel.core.broadcast.RemoteControlReceiver` стабильной версии. Обязательный `key` и необязательный `tunnelName` остаются в личном профиле. Без ключа проверка до отключения VPN завершается ошибкой. |
 | INCY | Start broadcast. |
 | Exclave | Quick toggle Activity. |
 | husi | Quick toggle Activity. |

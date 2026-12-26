@@ -235,15 +235,23 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToggleOnlyVpnAfterFreezeWarningVisible))]
     [NotifyPropertyChangedFor(nameof(IsTunguskaAutomationTokenVisible))]
+    [NotifyPropertyChangedFor(nameof(IsWgTunnelSettingsVisible))]
     public partial bool EnableVpnAfterWorkFreeze { get; set; } = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToggleOnlyVpnAfterFreezeWarningVisible))]
     [NotifyPropertyChangedFor(nameof(IsTunguskaAutomationTokenVisible))]
+    [NotifyPropertyChangedFor(nameof(IsWgTunnelSettingsVisible))]
     private partial VpnAutomationClientKind VpnAfterWorkFreezeClient { get; set; } = VpnAutomationClientKind.FlClash;
 
     [ObservableProperty]
     public partial string TunguskaAutomationToken { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string WgTunnelKey { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string WgTunnelName { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool IsLogWindowOpen { get; set; }
@@ -535,6 +543,9 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     public bool IsTunguskaAutomationTokenVisible =>
         EnableVpnAfterWorkFreeze && VpnAfterWorkFreezeClient == VpnAutomationClientKind.Tunguska;
+
+    public bool IsWgTunnelSettingsVisible =>
+        EnableVpnAfterWorkFreeze && VpnAfterWorkFreezeClient == VpnAutomationClientKind.WgTunnel;
 
     public bool CanStartProvisioning =>
         !IsBusy

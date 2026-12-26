@@ -62,6 +62,18 @@ public partial class DashboardWorkspaceViewModel
         _settingsSaveCoordinator.Queue(nameof(TunguskaAutomationToken));
     }
 
+    partial void OnWgTunnelKeyChanged(string value)
+    {
+        SelectedModule?.NotifyVpnSettingsChanged();
+        _settingsSaveCoordinator.Queue(nameof(WgTunnelKey));
+    }
+
+    partial void OnWgTunnelNameChanged(string value)
+    {
+        SelectedModule?.NotifyVpnSettingsChanged();
+        _settingsSaveCoordinator.Queue(nameof(WgTunnelName));
+    }
+
     private AppSettingsSnapshot CaptureSettingsSnapshot()
     {
         return new AppSettingsSnapshot(
@@ -73,7 +85,9 @@ public partial class DashboardWorkspaceViewModel
             EnableVpnAfterWorkFreeze,
             VpnAfterWorkFreezeClient,
             TunguskaAutomationToken,
-            SelectedCommandTransport);
+            SelectedCommandTransport,
+            WgTunnelKey,
+            WgTunnelName);
     }
 
     private void ApplyLoadedSettings(DashboardSnapshot snapshot, int versionAtRead)
@@ -98,6 +112,8 @@ public partial class DashboardWorkspaceViewModel
         if (CanApply(nameof(EnableVpnAfterWorkFreeze))) EnableVpnAfterWorkFreeze = settings.EnableVpnAfterWorkFreeze;
         if (CanApply(nameof(VpnAfterWorkFreezeClient))) VpnAfterWorkFreezeClient = settings.VpnAfterWorkFreezeClient;
         if (CanApply(nameof(TunguskaAutomationToken))) TunguskaAutomationToken = settings.TunguskaAutomationToken;
+        if (CanApply(nameof(WgTunnelKey))) WgTunnelKey = settings.WgTunnelKey;
+        if (CanApply(nameof(WgTunnelName))) WgTunnelName = settings.WgTunnelName;
         if (CanApply(nameof(LoggingEnabled))) LoggingEnabled = settings.LoggingEnabled;
         if (CanApply(nameof(SelectedCommandTransport))) SelectedCommandTransport = settings.CommandTransport;
         if (CanApply(nameof(SelectedTheme))) SelectedTheme = settings.Theme;
@@ -131,7 +147,8 @@ public partial class DashboardWorkspaceViewModel
             new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.OlcNg, "olcng"),
             new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.V2RayTun, "v2RayTun"),
             new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.LxBox, "L×Box"),
-            new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.Karing, "Karing")
+            new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.Karing, "Karing"),
+            new VpnAutomationClientOptionViewModel(this, VpnAutomationClientKind.WgTunnel, "WG Tunnel")
         ];
     }
 

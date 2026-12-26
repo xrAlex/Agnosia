@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <!-- This private settings file also holds profile authentication and VPN automation keys. -->
+    <cloud-backup>
+        <exclude domain="sharedpref" path="agnosia.preferences.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="agnosia.preferences.xml" />
+    </device-transfer>
+</data-extraction-rules>

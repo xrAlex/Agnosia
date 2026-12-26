@@ -73,6 +73,20 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
 
     public bool IsTunguskaAutomationTokenVisible => _owner.IsTunguskaAutomationTokenVisible;
 
+    public bool IsWgTunnelSettingsVisible => _owner.IsWgTunnelSettingsVisible;
+
+    public string WgTunnelKey
+    {
+        get => _owner.WgTunnelKey;
+        set => _owner.WgTunnelKey = value;
+    }
+
+    public string WgTunnelName
+    {
+        get => _owner.WgTunnelName;
+        set => _owner.WgTunnelName = value;
+    }
+
     public string TunguskaAutomationToken
     {
         get => _owner.TunguskaAutomationToken;
@@ -110,6 +124,9 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
         OnPropertyChanged(nameof(IsToggleOnlyVpnAfterFreezeWarningVisible));
         OnPropertyChanged(nameof(IsTunguskaAutomationTokenVisible));
         OnPropertyChanged(nameof(TunguskaAutomationToken));
+        OnPropertyChanged(nameof(IsWgTunnelSettingsVisible));
+        OnPropertyChanged(nameof(WgTunnelKey));
+        OnPropertyChanged(nameof(WgTunnelName));
     }
 
     [RelayCommand]

@@ -18,7 +18,9 @@ public static class AndroidSettingsStore
             storage.VpnAutoRestoreEnabled,
             LoadVpnAfterWorkFreezeClient(storage),
             storage.GetString(StorageKeys.TunguskaAutomationToken) ?? string.Empty,
-            LoadCommandTransportPreference(storage));
+            LoadCommandTransportPreference(storage),
+            storage.GetString(StorageKeys.WgTunnelKey) ?? string.Empty,
+            storage.GetString(StorageKeys.WgTunnelName) ?? string.Empty);
     }
 
     public static Task<OperationResult> SaveAsync(

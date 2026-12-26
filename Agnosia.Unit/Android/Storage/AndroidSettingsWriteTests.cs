@@ -19,6 +19,21 @@ public sealed class AndroidSettingsWriteTests
     };
 
     [Fact]
+    public void Wg_tunnel_settings_are_private_to_the_personal_profile_and_omitted_from_diagnostics()
+    {
+        var settings = Settings with { WgTunnelKey = " sample-key ", WgTunnelName = " Example VPN " };
+        var (_, strings) = AndroidSettingsWrite.Create(settings, true, true);
+        Assert.Equal("sample-key", strings[StorageKeys.WgTunnelKey]);
+        Assert.Equal("Example VPN", strings[StorageKeys.WgTunnelName]);
+        Assert.Equal("test", strings[StorageKeys.TunguskaAutomationToken]);
+        Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.WgTunnelKey), strings.Keys);
+        Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.WgTunnelName), strings.Keys);
+        Assert.DoesNotContain("sample-key", settings.ToString());
+        Assert.DoesNotContain("Example VPN", settings.ToString());
+        Assert.DoesNotContain("test", settings.ToString());
+    }
+
+    [Fact]
     public void Dashboard_save_leaves_module_values_and_pending_retries_untouched()
     {
         var (booleans, strings) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: false, loggingChanged: true);

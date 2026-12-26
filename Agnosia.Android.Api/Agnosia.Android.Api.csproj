@@ -27,6 +27,7 @@
         <Compile Include="Storage\AndroidSettingsContract.cs"/>
         <Compile Include="Storage\StorageKeys.cs"/>
         <Compile Include="Vpn\VpnTaskerClientCatalog.cs"/>
+        <Compile Include="Vpn\WgTunnelAutomation.cs"/>
     </ItemGroup>
 
     <ItemGroup>

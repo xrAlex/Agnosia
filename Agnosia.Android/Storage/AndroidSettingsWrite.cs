@@ -46,6 +46,8 @@ internal static class AndroidSettingsWrite
         {
             [StorageKeys.VpnAfterWorkFreezeClient] = settings.VpnAfterWorkFreezeClient.ToString(),
             [StorageKeys.TunguskaAutomationToken] = AndroidSettingsContract.NormalizeTunguskaAutomationToken(settings.TunguskaAutomationToken),
+            [StorageKeys.WgTunnelKey] = settings.WgTunnelKey?.Trim() ?? string.Empty,
+            [StorageKeys.WgTunnelName] = settings.WgTunnelName?.Trim() ?? string.Empty,
             [StorageKeys.AppTheme] = settings.Theme.ToString(),
             [StorageKeys.CommandTransportPreference] = settings.CommandTransport.ToString()
         };

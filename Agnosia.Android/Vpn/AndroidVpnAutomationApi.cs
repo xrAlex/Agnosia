@@ -73,6 +73,12 @@ public static class AndroidVpnAutomationApi
             "com.nebula.karing.action.CONNECT",
             ReceiverClassName: "com.nebula.karing.AutomationCommandReceiver"),
         new(
+            VpnAutomationClientKind.WgTunnel,
+            "WG Tunnel",
+            WgTunnelAutomation.Package,
+            WgTunnelAutomation.StartAction,
+            ReceiverClassName: WgTunnelAutomation.Receiver),
+        new(
             VpnAutomationClientKind.Exclave,
             "Exclave",
             "com.github.dyhkwong.sagernet",
@@ -137,6 +143,9 @@ public static class AndroidVpnAutomationApi
         if (definition.Kind == VpnAutomationClientKind.Tunguska
             && string.IsNullOrWhiteSpace(storage.GetString(StorageKeys.TunguskaAutomationToken)))
             return OperationResult.Failure("Для восстановления Tunguska требуется токен автоматизации.");
+        if (definition.Kind == VpnAutomationClientKind.WgTunnel
+            && string.IsNullOrWhiteSpace(storage.GetString(StorageKeys.WgTunnelKey)))
+            return OperationResult.Failure(WgTunnelAutomation.MissingKey);
         return OperationResult.Success(string.Empty);
     }
 
@@ -223,7 +232,7 @@ public static class AndroidVpnAutomationApi
         catch (Exception exception)
         {
             var message = $"Не удалось отправить команду запуска VPN для {definition.DisplayName}.";
-            Log.Warn(LogTag, $"{message} error={exception.Message}");
+            Log.Warn(LogTag, $"{message} error={exception.GetType().Name}");
             return OperationResult.Failure(message);
         }
     }
@@ -249,6 +258,8 @@ public static class AndroidVpnAutomationApi
                 return CreateStartCommandSuccess(definition);
             case VpnAutomationClientKind.Tunguska:
                 return StartTunguska(context, definition, storage);
+            case VpnAutomationClientKind.WgTunnel:
+                return StartWgTunnel(context, definition, storage);
             case VpnAutomationClientKind.Incy:
             case VpnAutomationClientKind.LxBox:
             case VpnAutomationClientKind.Karing:
@@ -363,6 +374,19 @@ public static class AndroidVpnAutomationApi
         intent.PutExtra(VpnTaskerClientCatalog.BundleExtra, settings);
         context.SendBroadcast(intent);
         Log.Info(LogTag, $"Tasker start broadcast sent. client={definition.DisplayName}.");
+    }
+
+    private static OperationResult StartWgTunnel(Context context, VpnClientDefinition definition,
+        LocalStorageManager storage)
+    {
+        using var intent = new Intent(WgTunnelAutomation.StartAction);
+        intent.SetComponent(new ComponentName(WgTunnelAutomation.Package, WgTunnelAutomation.Receiver));
+        if (!WgTunnelAutomation.TryAddStartExtras(storage.GetString(StorageKeys.WgTunnelKey),
+                storage.GetString(StorageKeys.WgTunnelName), (key, value) => intent.PutExtra(key, value)))
+            return OperationResult.Failure(WgTunnelAutomation.MissingKey);
+        context.SendBroadcast(intent);
+        Log.Info(LogTag, "WG Tunnel start broadcast sent.");
+        return CreateStartCommandSuccess(definition);
     }
 
     private static OperationResult StartTunguska(Context context, VpnClientDefinition definition,

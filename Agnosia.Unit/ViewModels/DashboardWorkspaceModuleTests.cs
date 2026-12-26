@@ -616,6 +616,38 @@ public sealed class DashboardWorkspaceModuleTests
     }
 
     [Fact]
+    public async Task Wg_tunnel_settings_survive_switching_clients_without_sharing_the_tunguska_token()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(settings: AppSettingsSnapshot.Default with
+            {
+                VpnAfterWorkFreezeClient = VpnAutomationClientKind.WgTunnel,
+                WgTunnelKey = "wg-key", WgTunnelName = "Home", TunguskaAutomationToken = "other-key"
+            }),
+            Modules = [TestSnapshots.VpnGuardModule(true, AgnosiaModuleState.Enabled)]
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        var guard = viewModel.Modules.Single();
+        guard.OpenCommand.Execute(null);
+        Assert.True(guard.IsWgTunnelSettingsVisible);
+        Assert.False(guard.IsTunguskaAutomationTokenVisible);
+        Assert.Equal("wg-key", guard.WgTunnelKey);
+        Assert.Equal("Home", guard.WgTunnelName);
+        guard.WgTunnelName = "Work";
+        guard.WgTunnelKey = "changed-key";
+        guard.VpnAfterFreezeClientOptions.Single(o => o.Kind == VpnAutomationClientKind.Tunguska).SelectCommand.Execute(null);
+        Assert.False(guard.IsWgTunnelSettingsVisible);
+        Assert.Equal("other-key", guard.TunguskaAutomationToken);
+        guard.VpnAfterFreezeClientOptions.Single(o => o.Kind == VpnAutomationClientKind.WgTunnel).SelectCommand.Execute(null);
+        Assert.Equal("Work", guard.WgTunnelName);
+        Assert.Equal("changed-key", guard.WgTunnelKey);
+        viewModel.EnableVpnAfterWorkFreeze = false;
+        Assert.False(guard.IsWgTunnelSettingsVisible);
+    }
+
+    [Fact]
     public async Task Vpn_guard_module_exposes_vpn_client_settings()
     {
         var services = new TestPlatformServices
