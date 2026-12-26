@@ -627,7 +627,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             () => !IsBusy && !_isOperationInProgress && !IsDashboardRefreshing && HasLoadedSnapshot,
             () => SelectedSection,
             CaptureSettingsSnapshot,
-            RefreshAsync,
+            () => RequestDashboardRefreshAsync(stateChanged: true),
             SetSettingsSaveStatus,
             ResolveExceptionMessage,
             ReportErrorOnUiThreadAsync,
@@ -718,10 +718,12 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task RefreshAsync()
+    private Task RefreshAsync() => RequestDashboardRefreshAsync(stateChanged: false);
+
+    private async Task RequestDashboardRefreshAsync(bool stateChanged)
     {
         await _dashboardService.PrepareDashboardRefreshAsync().ConfigureAwait(false);
-        await RefreshDashboardAsync(false).ConfigureAwait(false);
+        await RefreshDashboardAsync(false, stateChanged).ConfigureAwait(false);
     }
 
     private async Task RefreshDashboardAsync(bool allowDuringOperation, bool stateChanged = false)
@@ -738,8 +740,10 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     private async Task RefreshDashboardCoreAsync(bool allowDuringOperation)
     {
+        var settingsVersion = 0;
         await InvokeOnUiThreadActionAsync(() =>
         {
+            settingsVersion = _settingsSaveCoordinator.CompletedVersion;
             IsDashboardRefreshing = true;
             _preservePermissionErrorOnResume = false;
             CancelInventoryLoad(true);
@@ -758,8 +762,11 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
             await InvokeOnUiThreadActionAsync(() =>
             {
+                var filter = _settingsSaveCoordinator.ResolveCatalogFilter(profileSnapshot.Settings.ShowAllApps, settingsVersion);
+                if (filter != profileSnapshot.Settings.ShowAllApps)
+                    profileSnapshot = profileSnapshot with { Settings = profileSnapshot.Settings with { ShowAllApps = filter } };
                 _lastProfileSnapshot = profileSnapshot;
-                ApplyProfileSnapshot(profileSnapshot);
+                ApplyProfileSnapshot(profileSnapshot, settingsVersion);
                 ApplyModuleSnapshots(moduleSnapshots);
                 if (permissionSnapshots is not null) ApplyPermissionSnapshots(permissionSnapshots);
 
@@ -804,6 +811,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 IsDashboardRefreshing = false;
                 TryStartPendingWorkAppRefresh();
                 _settingsSaveCoordinator.TryStartQueued();
+                _settingsSaveCoordinator.TryStartPendingCatalogRefresh();
             }, DispatcherPriority.Background).ConfigureAwait(false);
         }
     }
@@ -1444,7 +1452,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         }
     }
 
-    private void ApplyProfileSnapshot(DashboardSnapshot snapshot)
+    private void ApplyProfileSnapshot(DashboardSnapshot snapshot, int settingsVersion)
     {
         _isApplyingSnapshot = true;
         try
@@ -1469,17 +1477,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 OnboardingStep = OnboardingStep.WorkProfile;
             }
 
-            ShowAllApps = snapshot.Settings.ShowAllApps;
-            DisableVpnBeforeWorkLaunch = snapshot.Settings.DisableVpnBeforeWorkLaunch;
-            CrossProfileFileShuttleEnabled = snapshot.Settings.CrossProfileFileShuttleEnabled;
-            EnableVpnAfterWorkFreeze = snapshot.Settings.EnableVpnAfterWorkFreeze;
-            VpnAfterWorkFreezeClient = snapshot.Settings.VpnAfterWorkFreezeClient;
-            TunguskaAutomationToken = snapshot.Settings.TunguskaAutomationToken;
-            LoggingEnabled = snapshot.Settings.LoggingEnabled;
-            if (!_settingsSaveCoordinator.HasUncommittedChanges)
-                SelectedCommandTransport = snapshot.Settings.CommandTransport;
-            SelectedTheme = snapshot.Settings.Theme;
-            _settingsSaveCoordinator.SetLoadedShowAllApps(snapshot.Settings.ShowAllApps);
+            ApplyLoadedSettings(snapshot.Settings, settingsVersion);
 
             LastRefreshedAt = DateTimeOffset.Now;
 

@@ -133,6 +133,65 @@ public sealed class DashboardWorkspaceSnapshotTests
     }
 
     [Fact]
+    public async Task A_refresh_preserves_unsaved_settings_and_picks_up_module_changes_in_the_same_snapshot()
+    {
+        var services = new TestPlatformServices { DashboardProfile = TestSnapshots.Dashboard() };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        viewModel.OpenSettingsSectionCommand.Execute(null);
+        viewModel.ShowAllApps = true;
+        viewModel.LoggingEnabled = false;
+        viewModel.SelectLightThemeCommand.Execute(null);
+        viewModel.TunguskaAutomationToken = "pending-edit";
+        services.DashboardProfile = TestSnapshots.Dashboard(settings: AppSettingsSnapshot.Default with
+        {
+            CrossProfileFileShuttleEnabled = true
+        });
+
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.ShowAllApps);
+        Assert.False(viewModel.LoggingEnabled);
+        Assert.True(viewModel.IsLightThemeSelected);
+        Assert.True(viewModel.CrossProfileFileShuttleEnabled);
+        Assert.Equal("pending-edit", viewModel.TunguskaAutomationToken);
+        var saved = Assert.Single(services.SavedSettings);
+        Assert.Equal(services.DashboardProfile.Settings with
+        {
+            ShowAllApps = true,
+            LoggingEnabled = false,
+            Theme = AppThemeKind.Light,
+            TunguskaAutomationToken = "pending-edit"
+        }, saved);
+    }
+
+    [Fact]
+    public async Task Filter_save_at_the_end_of_a_refresh_starts_one_follow_up_inventory()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            LoadAppInventoryHandler = (profile, _) => Task.FromResult(profile.Settings.ShowAllApps
+                ? new DashboardAppInventorySnapshot([TestSnapshots.App(ProfileKind.Personal)], [])
+                : DashboardAppInventorySnapshot.Empty)
+        };
+        services.SaveSettingsHandler = (settings, _) =>
+        {
+            services.DashboardProfile = TestSnapshots.Dashboard(settings: settings);
+            return Task.FromResult(OperationResult.Success("Ok"));
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        viewModel.ShowAllApps = true;
+
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Equal(3, services.AppInventoryLoadCount);
+        Assert.Equal(1, viewModel.TotalManagedAppsCount);
+        Assert.True(viewModel.HasCurrentOverviewInventory);
+    }
+
+    [Fact]
     public async Task Concurrent_dashboard_refreshes_share_the_same_generation()
     {
         var services = new TestPlatformServices { DashboardProfile = TestSnapshots.Dashboard() };

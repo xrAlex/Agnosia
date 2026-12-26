@@ -21,8 +21,16 @@ internal sealed class DashboardSettingsSaveCoordinator
     private bool _hasPendingCatalogReload;
     private bool _loadedShowAllApps;
     private int _saveVersion;
+    private readonly Dictionary<string, int> _lastEdits = new(StringComparer.Ordinal);
+    private (int Version, bool ShowAllApps) _lastSavedFilter;
 
-    public bool HasUncommittedChanges => _hasPendingSave || _isProcessing;
+    public int CompletedVersion { get; private set; }
+
+    public bool CanApply(string property, int versionAtRead) => _lastEdits.GetValueOrDefault(property) <= versionAtRead;
+
+    // An in-flight save can finish between reading the profile and starting its inventory load.
+    public bool ResolveCatalogFilter(bool loaded, int versionAtRead) =>
+        _lastSavedFilter.Version > versionAtRead ? _lastSavedFilter.ShowAllApps : loaded;
 
     public DashboardSettingsSaveCoordinator(
         ISettingsPlatformService settingsService,
@@ -57,11 +65,11 @@ internal sealed class DashboardSettingsSaveCoordinator
         _hasPendingCatalogReload = false;
     }
 
-    public void Queue()
+    public void Queue(string property)
     {
         if (!_canQueue()) return;
 
-        _saveVersion++;
+        _lastEdits[property] = ++_saveVersion;
         _hasPendingSave = true;
         Schedule();
     }
@@ -85,6 +93,7 @@ internal sealed class DashboardSettingsSaveCoordinator
             || !_canProcess())
             return;
 
+        _hasPendingCatalogReload = false;
         _ = _refreshAsync();
     }
 
@@ -128,15 +137,19 @@ internal sealed class DashboardSettingsSaveCoordinator
                                 ? "SettingsApplyFailed"
                                 : result.Message);
 
-                    if (result.Succeeded && saveVersion == _saveVersion)
+                    if (result.Succeeded)
                     {
+                        _lastSavedFilter = (saveVersion, settings.ShowAllApps);
                         _hasPendingCatalogReload = settings.ShowAllApps != _loadedShowAllApps;
-                        TryStartPendingCatalogRefresh();
                     }
                 }
                 catch (Exception exception)
                 {
                     _setStatus(true, _resolveExceptionMessage(exception, "SettingsSaveFailed"));
+                }
+                finally
+                {
+                    CompletedVersion = saveVersion;
                 }
             }
         }

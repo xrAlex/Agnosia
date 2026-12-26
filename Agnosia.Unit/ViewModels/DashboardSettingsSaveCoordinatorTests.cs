@@ -17,7 +17,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             services,
             canQueue: () => false);
 
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.LoggingEnabled));
         coordinator.TryStartQueued();
 
         Assert.Empty(services.SavedSettings);
@@ -39,7 +39,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             captureSettings: () => settings,
             setStatus: statuses.Add);
 
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.LoggingEnabled));
         coordinator.TryStartQueued();
 
         await AsyncAssert.EventuallyAsync(
@@ -68,7 +68,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             });
         coordinator.SetLoadedShowAllApps(false);
 
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.ShowAllApps));
         coordinator.TryStartQueued();
 
         await AsyncAssert.EventuallyAsync(
@@ -95,7 +95,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             });
         coordinator.SetLoadedShowAllApps(false);
 
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.ShowAllApps));
         coordinator.TryStartQueued();
 
         await AsyncAssert.EventuallyAsync(
@@ -129,7 +129,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
                 refreshCount++;
                 return Task.CompletedTask;
             });
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.ShowAllApps));
         coordinator.TryStartQueued();
 
         busy = true;
@@ -139,6 +139,62 @@ public sealed class DashboardSettingsSaveCoordinatorTests
         busy = false;
         coordinator.TryStartPendingCatalogRefresh();
         Assert.Equal(1, refreshCount);
+    }
+
+    [Fact]
+    public async Task A_newer_rejected_save_does_not_discard_an_already_saved_filter_change()
+    {
+        var first = new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices
+        {
+            SaveSettingsHandler = (value, _) => value.LoggingEnabled
+                ? first.Task : Task.FromResult(OperationResult.Failure("Rejected"))
+        };
+        var refreshes = 0;
+        var settings = AppSettingsSnapshot.Default with { ShowAllApps = true };
+        var coordinator = CreateCoordinator(services,
+            getSelectedSection: () => DashboardSection.Overview,
+            captureSettings: () => settings,
+            refreshAsync: () =>
+            {
+                Interlocked.Increment(ref refreshes);
+                return Task.CompletedTask;
+            });
+        coordinator.Queue(nameof(AppSettingsSnapshot.ShowAllApps));
+        coordinator.TryStartQueued();
+        settings = settings with { LoggingEnabled = false };
+        coordinator.Queue(nameof(AppSettingsSnapshot.LoggingEnabled));
+        first.SetResult(OperationResult.Success("Ok"));
+
+        await AsyncAssert.EventuallyAsync(() => Volatile.Read(ref refreshes) == 1,
+            "The first persisted filter change should refresh the catalog.");
+        Assert.Equal(2, services.SavedSettings.Count);
+        coordinator.TryStartPendingCatalogRefresh();
+        Assert.Equal(1, refreshes);
+    }
+
+    [Fact]
+    public async Task A_save_finishing_during_a_read_supersedes_only_older_snapshots()
+    {
+        var completion = new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices { SaveSettingsHandler = (_, _) => completion.Task };
+        var coordinator = CreateCoordinator(services,
+            captureSettings: () => AppSettingsSnapshot.Default with { ShowAllApps = true });
+        var filter = nameof(AppSettingsSnapshot.ShowAllApps);
+        coordinator.Queue(filter);
+        coordinator.TryStartQueued();
+        var startedReadingAt = coordinator.CompletedVersion;
+        Assert.False(coordinator.CanApply(filter, startedReadingAt));
+        Assert.True(coordinator.CanApply(nameof(AppSettingsSnapshot.LoggingEnabled), startedReadingAt));
+
+        completion.SetResult(OperationResult.Success("Ok"));
+        await AsyncAssert.EventuallyAsync(() => coordinator.CompletedVersion > startedReadingAt,
+            "The settings save did not complete.");
+
+        Assert.False(coordinator.CanApply(filter, startedReadingAt));
+        Assert.True(coordinator.ResolveCatalogFilter(false, startedReadingAt));
+        Assert.True(coordinator.CanApply(filter, coordinator.CompletedVersion));
+        Assert.False(coordinator.ResolveCatalogFilter(false, coordinator.CompletedVersion));
     }
 
     [Fact]
@@ -158,11 +214,11 @@ public sealed class DashboardSettingsSaveCoordinatorTests
                 return Task.CompletedTask;
             });
         coordinator.SetLoadedShowAllApps(false);
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.ShowAllApps));
         coordinator.TryStartQueued();
 
         settings = settings with { ShowAllApps = false };
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.ShowAllApps));
         section = DashboardSection.Overview;
         coordinator.TryStartPendingCatalogRefresh();
         Assert.Equal(0, refreshCount);
@@ -195,7 +251,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             setStatus: statuses.Add);
         coordinator.SetLoadedShowAllApps(false);
 
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.ShowAllApps));
         coordinator.TryStartQueued();
 
         await AsyncAssert.EventuallyAsync(
@@ -219,7 +275,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             setStatus: statuses.Add,
             resolveExceptionMessage: (exception, fallback) => $"{fallback}:{exception.GetType().Name}");
 
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.LoggingEnabled));
         coordinator.TryStartQueued();
 
         await AsyncAssert.EventuallyAsync(
@@ -238,11 +294,11 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             captureSettings: () => settings);
 
         settings = AppSettingsSnapshot.Default with { LoggingEnabled = false };
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.LoggingEnabled));
         settings = AppSettingsSnapshot.Default with { DisableVpnBeforeWorkLaunch = true };
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.DisableVpnBeforeWorkLaunch));
         settings = AppSettingsSnapshot.Default with { EnableVpnAfterWorkFreeze = true };
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.EnableVpnAfterWorkFreeze));
         coordinator.TryStartQueued();
 
         await AsyncAssert.EventuallyAsync(
@@ -270,12 +326,12 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             services,
             captureSettings: () => settings);
 
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.LoggingEnabled));
         coordinator.TryStartQueued();
         await firstSaveStarted.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
 
         settings = AppSettingsSnapshot.Default with { DisableVpnBeforeWorkLaunch = true };
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.DisableVpnBeforeWorkLaunch));
         releaseSave.SetResult();
 
         await AsyncAssert.EventuallyAsync(
@@ -298,7 +354,7 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             services,
             canProcess: () => canProcess);
 
-        coordinator.Queue();
+        coordinator.Queue(nameof(AppSettingsSnapshot.LoggingEnabled));
         coordinator.TryStartQueued();
 
         Assert.Empty(services.SavedSettings);
