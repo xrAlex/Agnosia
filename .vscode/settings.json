@@ -1,3 +1,27 @@
 {
-    "dotrush.roslyn.projectOrSolutionFiles": []
+    "dotrush.roslyn.projectOrSolutionFiles": [
+        "d:\\repos\\Agnosia\\Agnosia.sln",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\trail-peach\\Agnosia.sln",
+        "d:\\repos\\Agnosia\\.kilo\\worktrees\\plaid-anaconda\\Agnosia.sln",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\rigorous-hoof\\Agnosia.sln",
+        "d:\\repos\\Agnosia\\Agnosia.UiDebug\\Agnosia.UiDebug.sln",
+        "d:\\repos\\Agnosia\\Agnosia.Android.Api\\Agnosia.Android.Api.csproj",
+        "d:\\repos\\Agnosia\\.kilo\\worktrees\\plaid-anaconda\\Agnosia.Android.Api\\Agnosia.Android.Api.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\trail-peach\\Agnosia.Android.Api\\Agnosia.Android.Api.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\rigorous-hoof\\Agnosia.Android.Api\\Agnosia.Android.Api.csproj",
+        "d:\\repos\\Agnosia\\.kilo\\worktrees\\plaid-anaconda\\Agnosia.Android\\Agnosia.Android.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\trail-peach\\Agnosia.Android\\Agnosia.Android.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\rigorous-hoof\\Agnosia.Android\\Agnosia.Android.csproj",
+        "d:\\repos\\Agnosia\\Agnosia.Android\\Agnosia.Android.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\Agnosia.csproj",
+        "d:\\repos\\Agnosia\\.kilo\\worktrees\\plaid-anaconda\\Agnosia\\Agnosia.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\trail-peach\\Agnosia\\Agnosia.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\rigorous-hoof\\Agnosia\\Agnosia.csproj",
+        "d:\\repos\\Agnosia\\Agnosia.UiDebug\\Agnosia.UiDebug.csproj",
+        "d:\\repos\\Agnosia\\Agnosia.Unit\\Agnosia.Unit.csproj",
+        "d:\\repos\\Agnosia\\.kilo\\worktrees\\plaid-anaconda\\Agnosia.Unit\\Agnosia.Unit.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\trail-peach\\Agnosia.Unit\\Agnosia.Unit.csproj",
+        "d:\\repos\\Agnosia\\Agnosia\\.kilo\\worktrees\\rigorous-hoof\\Agnosia.Unit\\Agnosia.Unit.csproj",
+        "d:\\repos\\Agnosia\\.artifacts\\ui-consistency\\check\\UiConsistencyCheck.csproj"
+    ]
 }
