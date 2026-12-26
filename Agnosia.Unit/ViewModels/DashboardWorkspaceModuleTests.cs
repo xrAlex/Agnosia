@@ -64,6 +64,200 @@ public sealed class DashboardWorkspaceModuleTests
     }
 
     [Fact]
+    public async Task Failed_module_change_explains_the_error_and_clears_it_on_retry()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.LockdownModule(true, AgnosiaModuleState.Unavailable, canSetEnabled: true)],
+            DefaultOperationResult = OperationResult.Failure("Рабочий профиль на паузе.")
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var module = Assert.Single(owner.Modules);
+        module.OpenCommand.Execute(null);
+
+        await module.ToggleEnabledCommand.ExecuteAsync(null);
+
+        Assert.True(module.IsEnabled);
+        Assert.True(module.HasOperationFeedback);
+        Assert.Equal("Рабочий профиль на паузе.", module.OperationFeedback);
+        await owner.RefreshCommand.ExecuteAsync(null);
+        Assert.True(module.HasOperationFeedback);
+
+        services.SetModuleEnabledHandler = (_, _, _) =>
+        {
+            services.Modules = [TestSnapshots.LockdownModule()];
+            return Task.FromResult(OperationResult.Success("Ok"));
+        };
+        await module.ToggleEnabledCommand.ExecuteAsync(null);
+        Assert.False(module.IsEnabled);
+        Assert.False(module.HasOperationFeedback);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Module_failure_has_a_localized_fallback_and_does_not_survive_reopening(bool throws)
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.VpnGuardModule(canSetEnabled: true)],
+            SetModuleEnabledHandler = (_, _, _) => throws
+                ? throw new InvalidOperationException("internal detail")
+                : Task.FromResult(OperationResult.Failure(string.Empty))
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var module = Assert.Single(owner.Modules);
+        module.OpenCommand.Execute(null);
+        await module.ToggleEnabledCommand.ExecuteAsync(null);
+
+        Assert.Equal("ModuleUpdateFailed", module.OperationFeedback);
+        module.CloseCommand.Execute(null);
+        module.OpenCommand.Execute(null);
+        Assert.False(module.HasOperationFeedback);
+    }
+
+    [Fact]
+    public async Task Resuming_the_work_profile_removes_the_obsolete_pause_error_without_closing_the_dialog()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(workProfileAvailable: false,
+                workProfileState: WorkProfileStateKind.Unavailable),
+            Modules = [TestSnapshots.LockdownModule(true, AgnosiaModuleState.Unavailable, canSetEnabled: true)],
+            DefaultOperationResult = OperationResult.Failure("WorkProfilePaused")
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var module = Assert.Single(owner.Modules);
+        module.OpenCommand.Execute(null);
+        await module.ToggleEnabledCommand.ExecuteAsync(null);
+        Assert.True(module.HasOperationFeedback);
+
+        services.DashboardProfile = TestSnapshots.Dashboard();
+        services.Modules = [TestSnapshots.LockdownModule(true, AgnosiaModuleState.Enabled)];
+        await owner.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Same(module, owner.SelectedModule);
+        Assert.False(module.HasOperationFeedback);
+        Assert.True(module.IsEnabled);
+    }
+
+    [Fact]
+    public async Task A_pause_error_arriving_after_the_profile_resumed_still_reports_the_failed_toggle()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(workProfileAvailable: false,
+                workProfileState: WorkProfileStateKind.Unavailable),
+            Modules = [TestSnapshots.LockdownModule(true, AgnosiaModuleState.Unavailable, canSetEnabled: true)]
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var module = Assert.Single(owner.Modules);
+        module.OpenCommand.Execute(null);
+        services.SetModuleEnabledHandler = (_, _, _) =>
+        {
+            services.DashboardProfile = TestSnapshots.Dashboard();
+            services.Modules = [TestSnapshots.LockdownModule(true, AgnosiaModuleState.Enabled)];
+            return Task.FromResult(OperationResult.Failure("WorkProfilePaused"));
+        };
+
+        await module.ToggleEnabledCommand.ExecuteAsync(null);
+
+        Assert.True(owner.WorkProfileAvailable);
+        Assert.Equal("ModuleUpdateFailed", module.OperationFeedback);
+        Assert.True(module.IsEnabled);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_late_module_failure_is_scoped_to_the_original_dialog(bool sameModule)
+    {
+        var result = new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.LockdownModule(canSetEnabled: true), TestSnapshots.FileShuttleModule()],
+            SetModuleEnabledHandler = (_, _, _) => result.Task
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var first = owner.Modules[0];
+        first.OpenCommand.Execute(null);
+        var change = first.ToggleEnabledCommand.ExecuteAsync(null);
+        first.CloseCommand.Execute(null);
+        var selected = sameModule ? first : owner.Modules[1];
+        selected.OpenCommand.Execute(null);
+        result.SetResult(OperationResult.Failure("Previous action failed"));
+        await change;
+
+        Assert.Same(selected, owner.SelectedModule);
+        Assert.All(owner.Modules, item => Assert.False(item.HasOperationFeedback));
+    }
+
+    [Fact]
+    public async Task File_shuttle_reports_failed_permission_and_files_requests_in_its_own_dialog()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.FileShuttleModule(requirements:
+                [TestSnapshots.ModuleRequirement(PermissionKind.PersonalAllFiles, false)])],
+            DefaultOperationResult = OperationResult.Failure("Permission unavailable")
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var module = Assert.Single(owner.Modules);
+        module.OpenCommand.Execute(null);
+
+        await Assert.Single(module.Requirements).RequestCommand.ExecuteAsync(null);
+        Assert.Equal("Permission unavailable", module.OperationFeedback);
+
+        services.Modules = [TestSnapshots.FileShuttleModule(true, AgnosiaModuleState.Enabled)];
+        await owner.RefreshCommand.ExecuteAsync(null);
+        services.DefaultOperationResult = OperationResult.Failure("");
+        await module.OpenDocumentsUiCommand.ExecuteAsync(null);
+        Assert.Equal("DocumentsUiOpenFailed", module.OperationFeedback);
+
+        services.DefaultOperationResult = OperationResult.Success("Ok");
+        await module.OpenDocumentsUiCommand.ExecuteAsync(null);
+        Assert.False(module.HasOperationFeedback);
+    }
+
+    [Fact]
+    public async Task Only_restricted_permission_help_from_the_selected_module_updates_its_feedback()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Modules = [TestSnapshots.VpnGuardModule(requirements:
+                [TestSnapshots.ModuleRequirement(PermissionKind.Overlay, false)])],
+            DefaultOperationResult = OperationResult.Failure("")
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var module = Assert.Single(owner.Modules);
+        module.OpenCommand.Execute(null);
+        var help = Assert.Single(module.Requirements).RestrictedSettingsHelp;
+
+        await help.OpenSettingsCommand.ExecuteAsync(null);
+        Assert.Equal("AppDetailsSettingsFailed", module.OperationFeedback);
+
+        services.DefaultOperationResult = OperationResult.Success("Ok");
+        var unrelatedHelp = new RestrictedPermissionHelpViewModel(owner, PermissionKind.Overlay, false, true);
+        await unrelatedHelp.OpenSettingsCommand.ExecuteAsync(null);
+        Assert.Equal("AppDetailsSettingsFailed", module.OperationFeedback);
+
+        await help.OpenSettingsCommand.ExecuteAsync(null);
+        Assert.False(module.HasOperationFeedback);
+    }
+
+    [Fact]
     public async Task Missing_module_permission_can_request_permission_and_refresh_after_resume()
     {
         var services = new TestPlatformServices

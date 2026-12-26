@@ -10,10 +10,10 @@ public sealed class WorkProfileLaunchPreflightTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Paused_profile_rejects_package_commands_even_if_the_activity_resolves(bool resolvable)
+    public void Paused_profile_rejects_work_commands_even_if_the_activity_resolves(bool resolvable)
     {
         var profile = new WorkProfileLaunchAvailability(true, true, resolvable);
-        Assert.Contains("на паузе", profile.PackageOperationError);
+        Assert.Equal("WorkProfilePaused", profile.PausedProfileError);
     }
 
     [Theory]
@@ -21,10 +21,10 @@ public sealed class WorkProfileLaunchPreflightTests
     [InlineData(null, true)]
     [InlineData(false, false)]
     [InlineData(null, false)]
-    public void Without_a_known_pause_the_specific_package_route_decides_availability(bool? quiet, bool resolvable)
+    public void Without_a_known_pause_the_specific_command_decides_availability(bool? quiet, bool resolvable)
     {
         var profile = new WorkProfileLaunchAvailability(resolvable, quiet, resolvable);
-        Assert.Null(profile.PackageOperationError);
+        Assert.Null(profile.PausedProfileError);
     }
 
     [Theory]

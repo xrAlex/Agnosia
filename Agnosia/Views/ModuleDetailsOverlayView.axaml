@@ -61,6 +61,7 @@
                                 </Grid>
 
                                 <Grid Grid.Row="1"
+                                      RowDefinitions="Auto,Auto"
                                       ColumnDefinitions="*,Auto"
                                       ColumnSpacing="12">
                                     <StackPanel MinWidth="0"
@@ -76,6 +77,18 @@
                                                   IsChecked="{Binding IsEnabled, Mode=OneWay}"
                                                   IsEnabled="{Binding CanToggle}"
                                                   Command="{Binding ToggleEnabledCommand}" />
+                                    <Border Grid.Row="1" Grid.ColumnSpan="2"
+                                            Classes="surface-card compact"
+                                            Margin="0,12,0,0"
+                                            BorderBrush="{StaticResource AppRiskDangerousBrush}"
+                                            BorderThickness="1"
+                                            IsVisible="{Binding HasOperationFeedback}">
+                                        <ScrollViewer MaxHeight="116" HorizontalScrollBarVisibility="Disabled">
+                                            <TextBlock Classes="page-caption"
+                                                       TextWrapping="Wrap"
+                                                       Text="{Binding OperationFeedback, Converter={StaticResource LocalizationConverter}}" />
+                                        </ScrollViewer>
+                                    </Border>
                                 </Grid>
 
                                 <controls:FadingScrollViewer Grid.Row="2"

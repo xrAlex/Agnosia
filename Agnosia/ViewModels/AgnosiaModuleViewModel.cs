@@ -29,6 +29,14 @@ public sealed partial class AgnosiaModuleViewModel : ObservableObject
 
     public bool IsDisabled => !IsEnabled;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOperationFeedback))]
+    public partial string? OperationFeedback { get; private set; }
+
+    public bool HasOperationFeedback => !string.IsNullOrWhiteSpace(OperationFeedback);
+
+    internal void SetOperationFeedback(string? message) => OperationFeedback = message;
+
     public AgnosiaModuleState State { get; private set; }
 
     public string StatusText { get; private set; } = string.Empty;

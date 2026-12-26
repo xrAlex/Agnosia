@@ -23,6 +23,6 @@ public sealed partial class RestrictedPermissionHelpViewModel(
 
     [RelayCommand(CanExecute = nameof(CanOpenSettings))]
     private Task OpenSettingsAsync() => CanOpenSettings
-        ? owner.OpenAppDetailsSettingsAsync(permission!.Value, Profile)
+        ? owner.OpenAppDetailsSettingsAsync(permission!.Value, Profile, this)
         : Task.CompletedTask;
 }

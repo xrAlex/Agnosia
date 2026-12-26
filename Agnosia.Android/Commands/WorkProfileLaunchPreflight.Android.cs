@@ -1,5 +1,6 @@
 using Agnosia.Android.Api.Commands;
 using Android.Content;
+using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
 
 namespace Agnosia.Android.Commands;
 
@@ -12,6 +13,20 @@ internal static partial class WorkProfileLaunchPreflight
             diagnostics.ManagedProfileExists,
             diagnostics.QuietModeEnabled,
             diagnostics.CommandTargetResolvable);
+    }
+
+    public static string? GetPausedProfileError(Context context)
+    {
+        try
+        {
+            return ReadAvailability(context).PausedProfileError;
+        }
+        catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception))
+        {
+            // Unknown profile state leaves the decision to the actual command.
+            Log.Warn("AgnosiaActivityResult", $"Cannot check work profile pause state: {exception.GetType().Name}.");
+            return null;
+        }
     }
 
     public static AndroidAppLaunchResult? TryCreateFailure(

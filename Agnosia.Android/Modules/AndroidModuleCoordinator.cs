@@ -218,6 +218,9 @@ internal sealed partial class AndroidModuleCoordinator(
         var activity = commandRunner.CurrentActivity;
         AgnosiaRuntime.Initialize(activity);
 
+        if (WorkProfileLaunchPreflight.GetPausedProfileError(activity) is { } error)
+            return OperationResult.Failure(error);
+
         if (enabled)
         {
             var permissions = await permissionCoordinator.LoadPermissionsAsync(cancellationToken)

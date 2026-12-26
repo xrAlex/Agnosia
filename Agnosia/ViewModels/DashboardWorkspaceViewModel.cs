@@ -13,6 +13,7 @@ namespace Agnosia.ViewModels;
 public partial class DashboardWorkspaceViewModel : ObservableObject
 {
     private long _appControlGeneration;
+    private long _moduleDetailsGeneration;
     private const int SearchRefreshDelayMs = 150;
     private const int SettingsSaveDelayMs = 350;
     private const int OnboardingMonitorDelayMs = 1500;
@@ -570,6 +571,9 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     partial void OnWorkProfileAvailableChanged(bool value)
     {
+        if (value && SelectedModule?.OperationFeedback == "WorkProfilePaused")
+            SelectedModule.SetOperationFeedback(null);
+
         if (value && OnboardingStep == OnboardingStep.WorkProfile)
         {
             SetPreparingOnboardingPermissions(true);
@@ -867,19 +871,22 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
         if (!TryBeginOperation()) return;
 
+        var feedback = BeginModuleFeedback(SelectedModule);
         try
         {
             StatusMessage = "Подключаем File Shuttle…";
             var result = await _settingsService.OpenDocumentsUiAsync();
             StatusIsError = !result.Succeeded;
             StatusMessage = string.IsNullOrWhiteSpace(result.Message)
-                ? "DocumentsUiOpened"
+                ? result.Succeeded ? "DocumentsUiOpened" : "DocumentsUiOpenFailed"
                 : result.Message;
+            if (!result.Succeeded) feedback(StatusMessage);
         }
         catch (Exception ex)
         {
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "DocumentsUiOpenFailed");
+            feedback(StatusMessage);
         }
         finally
         {
@@ -912,14 +919,29 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     internal void OpenModuleDetails(AgnosiaModuleViewModel module)
     {
+        ++_moduleDetailsGeneration;
+        module.SetOperationFeedback(null);
         SelectedModule = module;
         IsModuleDetailsOpen = true;
     }
 
     internal void CloseModuleDetailsCore()
     {
+        ++_moduleDetailsGeneration;
+        SelectedModule?.SetOperationFeedback(null);
         IsModuleDetailsOpen = false;
         SelectedModule = null;
+    }
+
+    private Action<string?> BeginModuleFeedback(AgnosiaModuleViewModel module)
+    {
+        var generation = _moduleDetailsGeneration;
+        module.SetOperationFeedback(null);
+        return message =>
+        {
+            if (generation == _moduleDetailsGeneration && IsModuleDetailsOpen && ReferenceEquals(SelectedModule, module))
+                module.SetOperationFeedback(message);
+        };
     }
 
     internal void OpenAppControl(AppItemViewModel app)
@@ -1301,6 +1323,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     {
         if (!TryBeginOperation()) return;
 
+        var feedback = BeginModuleFeedback(module);
         try
         {
             OperationResult result;
@@ -1316,14 +1339,19 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             }
 
             StatusIsError = !result.Succeeded;
-            StatusMessage = string.IsNullOrWhiteSpace(result.Message)
-                ? enabled ? "ModuleEnabled" : "ModuleDisabled"
+            var fallback = enabled ? "ModuleEnabled" : "ModuleDisabled";
+            // The profile may already have resumed during the refresh after this unsuccessful command.
+            StatusMessage = string.IsNullOrWhiteSpace(result.Message) ||
+                            (result.Message == "WorkProfilePaused" && WorkProfileAvailable)
+                ? result.Succeeded ? fallback : "ModuleUpdateFailed"
                 : result.Message;
+            if (!result.Succeeded) feedback(StatusMessage);
         }
         catch (Exception ex)
         {
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "ModuleUpdateFailed");
+            feedback(StatusMessage);
         }
         finally
         {
@@ -1341,8 +1369,9 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     internal Task RequestModuleRequirementAsync(AgnosiaModuleRequirementViewModel requirement)
     {
+        var source = SelectedModule?.Requirements.Contains(requirement) == true ? SelectedModule : null;
         return requirement.PermissionKind is { } permissionKind
-            ? RequestPermissionKindAsync(permissionKind, requirement.CanRequest)
+            ? RequestPermissionKindAsync(permissionKind, requirement.CanRequest, source)
             : Task.CompletedTask;
     }
 
@@ -1357,10 +1386,12 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         await RequestPermissionKindAsync(permission.Kind, permission.CanRequest);
     }
 
-    private async Task RequestPermissionKindAsync(PermissionKind kind, bool canRequest)
+    private async Task RequestPermissionKindAsync(PermissionKind kind, bool canRequest,
+        AgnosiaModuleViewModel? source = null)
     {
         if (!canRequest || !TryBeginOperation()) return;
 
+        var feedback = source is null ? null : BeginModuleFeedback(source);
         try
         {
             var refreshOnResume = ShouldRefreshPermissionOnResume(kind);
@@ -1369,8 +1400,9 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             var result = await _permissionService.RequestPermissionAsync(kind);
             StatusIsError = !result.Succeeded;
             StatusMessage = string.IsNullOrWhiteSpace(result.Message)
-                ? "PermissionRequestOpened"
+                ? result.Succeeded ? "PermissionRequestOpened" : "PermissionRequestFailed"
                 : result.Message;
+            if (!result.Succeeded) feedback?.Invoke(StatusMessage);
 
             if (!refreshOnResume || !result.Succeeded)
             {
@@ -1388,6 +1420,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         {
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "PermissionRequestFailed");
+            feedback?.Invoke(StatusMessage);
             _preservePermissionErrorOnResume = _pendingResumePermissionKind is not null;
             _pendingResumePermissionKind = null;
         }
@@ -1410,10 +1443,15 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         }
     }
 
-    internal async Task OpenAppDetailsSettingsAsync(PermissionKind permission, ProfileKind profile)
+    internal async Task OpenAppDetailsSettingsAsync(PermissionKind permission, ProfileKind profile,
+        RestrictedPermissionHelpViewModel help)
     {
         if (!TryBeginOperation()) return;
 
+        var feedback = SelectedModule is { } module &&
+                       module.Requirements.Any(item => ReferenceEquals(item.RestrictedSettingsHelp, help))
+            ? BeginModuleFeedback(module)
+            : null;
         try
         {
             _pendingResumePermissionKind = permission;
@@ -1425,13 +1463,15 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             }
             StatusIsError = !result.Succeeded;
             StatusMessage = string.IsNullOrWhiteSpace(result.Message)
-                ? "AppDetailsSettingsOpened"
+                ? result.Succeeded ? "AppDetailsSettingsOpened" : "AppDetailsSettingsFailed"
                 : result.Message;
+            if (!result.Succeeded) feedback?.Invoke(StatusMessage);
         }
         catch (Exception ex)
         {
             StatusIsError = true;
             StatusMessage = ResolveExceptionMessage(ex, "AppDetailsSettingsFailed");
+            feedback?.Invoke(StatusMessage);
             _pendingResumePermissionKind = null;
             _preservePermissionErrorOnResume = true;
         }

@@ -65,9 +65,6 @@ internal sealed record WorkProfileLaunchAvailability(
     bool? QuietModeEnabled,
     bool CommandTargetResolvable)
 {
-    // A paused work profile can still resolve the command Activity but will not return an installer result.
-    public string? PackageOperationError =>
-        QuietModeEnabled == true
-            ? "Рабочий профиль на паузе. Включите рабочие приложения в Android и повторите действие."
-            : null;
+    // A paused work profile can still resolve the command Activity without executing it.
+    public string? PausedProfileError => QuietModeEnabled == true ? "WorkProfilePaused" : null;
 }
