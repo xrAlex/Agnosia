@@ -10,6 +10,12 @@
              x:DataType="vm:DashboardWorkspaceViewModel"
              Classes="overlay-view"
              IsVisible="{Binding IsOnboardingVisible}">
+    <UserControl.Styles>
+        <Style Selector="Border.provisioning-error">
+            <Setter Property="BorderBrush" Value="{StaticResource AppRiskDangerousBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+    </UserControl.Styles>
     <Design.DataContext>
         <vm:DashboardWorkspaceViewModel />
     </Design.DataContext>
@@ -220,11 +226,28 @@
                 <Grid Grid.Column="0"
                       Grid.ColumnSpan="3"
                       ColumnDefinitions="*,*"
-                      RowDefinitions="Auto,Auto"
+                      RowDefinitions="Auto,Auto,Auto"
                       ColumnSpacing="8"
-                      RowSpacing="8"
                       IsVisible="{Binding IsOnboardingWorkProfileStep}">
+                    <StackPanel Grid.ColumnSpan="2" Spacing="6">
+                        <StackPanel Spacing="6" Margin="0,0,0,8" IsVisible="{Binding IsProvisioningPending}">
+                            <TextBlock Classes="page-caption"
+                                       Text="Ожидаем завершения настройки рабочего профиля…"
+                                       TextWrapping="Wrap" />
+                            <ProgressBar IsIndeterminate="{Binding IsProvisioningPending}" Height="3" />
+                        </StackPanel>
+                        <Border Classes="surface-card compact"
+                                Classes.provisioning-error="{Binding ProvisioningFeedbackIsError}"
+                                Margin="0,0,0,8"
+                                IsVisible="{Binding HasProvisioningFeedback}">
+                            <ScrollViewer MaxHeight="116" HorizontalScrollBarVisibility="Disabled">
+                                <TextBlock Classes="page-caption" TextWrapping="Wrap"
+                                           Text="{Binding ProvisioningFeedback, Converter={StaticResource LocalizationConverter}}" />
+                            </ScrollViewer>
+                        </Border>
+                    </StackPanel>
                     <Button AutomationProperties.Name="Создать онлайн"
+                            Grid.Row="1"
                             Grid.Column="0"
                             HorizontalAlignment="Stretch"
 
@@ -238,6 +261,7 @@
                                    Text="Создать онлайн" />
                     </Button>
                     <Button AutomationProperties.Name="Создать офлайн" Classes="primary"
+                            Grid.Row="1"
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
 
@@ -251,7 +275,8 @@
                                    Text="Создать" />
                     </Button>
                     <Button AutomationProperties.Name="Создать через root"
-                            Grid.Row="1"
+                            Margin="0,8,0,0"
+                            Grid.Row="2"
                             Grid.ColumnSpan="2"
                             HorizontalAlignment="Stretch"
 

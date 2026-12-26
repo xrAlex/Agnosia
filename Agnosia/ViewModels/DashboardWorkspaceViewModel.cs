@@ -1026,37 +1026,13 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanStartProvisioning))]
-    private async Task StartProvisioningAsync()
-    {
-        await RunOperationAsync(
-            () => _onboardingService.StartProvisioningAsync(),
-            "ProvisioningStarted",
-            true,
-            true);
-        StartOnboardingMonitorIfNeeded();
-    }
+    private Task StartProvisioningAsync() => RunProvisioningAsync(() => _onboardingService.StartProvisioningAsync());
 
     [RelayCommand(CanExecute = nameof(CanStartProvisioning))]
-    private async Task StartDirectProvisioningAsync()
-    {
-        await RunOperationAsync(
-            () => _onboardingService.StartDirectProvisioningAsync(),
-            "ProvisioningStarted",
-            true,
-            true);
-        StartOnboardingMonitorIfNeeded();
-    }
+    private Task StartDirectProvisioningAsync() => RunProvisioningAsync(() => _onboardingService.StartDirectProvisioningAsync());
 
     [RelayCommand(CanExecute = nameof(CanStartProvisioning))]
-    private async Task StartOfflineProvisioningAsync()
-    {
-        await RunOperationAsync(
-            () => _onboardingService.StartOfflineProvisioningAsync(),
-            "ProvisioningStarted",
-            true,
-            true);
-        StartOnboardingMonitorIfNeeded();
-    }
+    private Task StartOfflineProvisioningAsync() => RunProvisioningAsync(() => _onboardingService.StartOfflineProvisioningAsync());
 
     [RelayCommand]
     private async Task OpenWorkProfileSettingsAsync()

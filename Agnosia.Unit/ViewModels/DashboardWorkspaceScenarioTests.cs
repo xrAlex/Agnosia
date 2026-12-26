@@ -369,8 +369,54 @@ public sealed class DashboardWorkspaceScenarioTests
         Assert.Equal(0, services.StartOfflineProvisioningCallCount);
         Assert.True(viewModel.StatusIsError);
         Assert.Equal("Root-доступ не предоставлен.", viewModel.StatusMessage);
+        Assert.True(viewModel.HasProvisioningFeedback);
+        Assert.True(viewModel.ProvisioningFeedbackIsError);
+        Assert.Equal("Root-доступ не предоставлен.", viewModel.ProvisioningFeedback);
+        Assert.False(viewModel.IsProvisioningPending);
         Assert.True(viewModel.StartDirectProvisioningCommand.CanExecute(null));
         Assert.True(viewModel.IsOnboardingWorkProfileStep);
+        viewModel.OnboardingStep = OnboardingStep.Welcome;
+        Assert.False(viewModel.HasProvisioningFeedback);
+    }
+
+    [Fact]
+    public async Task Provisioning_does_not_report_success_for_failure_without_message()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(hasSetup: false, workProfileAvailable: false,
+                workProfileState: WorkProfileStateKind.NoWorkProfile),
+            DefaultOperationResult = OperationResult.Failure("")
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        viewModel.StartOnboardingCommand.Execute(null);
+
+        await viewModel.StartOfflineProvisioningCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.ProvisioningFeedbackIsError);
+        Assert.Equal("GenericOperationFailed", viewModel.ProvisioningFeedback);
+    }
+
+    [Fact]
+    public async Task Provisioning_shows_error_when_profile_refresh_after_success_fails()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(hasSetup: false, workProfileAvailable: false,
+                workProfileState: WorkProfileStateKind.NoWorkProfile),
+            DefaultOperationResult = OperationResult.Success("ProvisioningStarted")
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        viewModel.StartOnboardingCommand.Execute(null);
+        services.LoadModulesHandler = _ => throw new InvalidOperationException();
+
+        await viewModel.StartProvisioningCommand.ExecuteAsync(null);
+
+        Assert.True(viewModel.ProvisioningFeedbackIsError);
+        Assert.Equal("UpdateState", viewModel.ProvisioningFeedback);
+        Assert.False(viewModel.IsProvisioningPending);
     }
 
     [Fact]
@@ -389,6 +435,8 @@ public sealed class DashboardWorkspaceScenarioTests
         await viewModel.EnsureInitializedAsync();
         viewModel.StartOnboardingCommand.Execute(null);
         var operation = viewModel.StartDirectProvisioningCommand.ExecuteAsync(null);
+        Assert.True(viewModel.IsProvisioningPending);
+        Assert.False(viewModel.HasProvisioningFeedback);
         Assert.False(viewModel.StartDirectProvisioningCommand.CanExecute(null));
         Assert.False(viewModel.StartProvisioningCommand.CanExecute(null));
         Assert.False(viewModel.StartOfflineProvisioningCommand.CanExecute(null));
@@ -396,6 +444,7 @@ public sealed class DashboardWorkspaceScenarioTests
             workProfileState: WorkProfileStateKind.Available);
         completion.SetResult(OperationResult.Success("Рабочий профиль подключен."));
         await operation;
+        Assert.False(viewModel.IsProvisioningPending);
 
         Assert.False(viewModel.StatusIsError);
         Assert.True(viewModel.WorkProfileAvailable);

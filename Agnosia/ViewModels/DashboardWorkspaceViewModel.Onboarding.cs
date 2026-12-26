@@ -1,10 +1,61 @@
 using Agnosia.Models;
 using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Agnosia.ViewModels;
 
 public partial class DashboardWorkspaceViewModel
 {
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasProvisioningFeedback))]
+    public partial string? ProvisioningFeedback { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsProvisioningPending { get; private set; }
+
+    [ObservableProperty]
+    public partial bool ProvisioningFeedbackIsError { get; private set; }
+
+    public bool HasProvisioningFeedback => !string.IsNullOrWhiteSpace(ProvisioningFeedback);
+
+    private void ClearProvisioningFeedback()
+    {
+        ProvisioningFeedback = null;
+        ProvisioningFeedbackIsError = false;
+    }
+
+    private async Task RunProvisioningAsync(Func<Task<OperationResult>> operation)
+    {
+        if (!CanStartProvisioning) return;
+
+        ClearProvisioningFeedback();
+        IsProvisioningPending = true;
+        try
+        {
+            await RunOperationAsync(async () =>
+            {
+                var result = await operation();
+                return !result.Succeeded && string.IsNullOrWhiteSpace(result.Message)
+                    ? OperationResult.Failure("GenericOperationFailed")
+                    : result;
+            }, "ProvisioningStarted", useBusyIndicator: true, refreshOnFailure: true);
+
+            if (IsOnboardingWorkProfileStep)
+            {
+                ProvisioningFeedbackIsError = StatusIsError;
+                ProvisioningFeedback = StatusIsError ? StatusMessage : "ProvisioningStarted";
+            }
+        }
+        finally
+        {
+            IsProvisioningPending = false;
+        }
+
+        StartOnboardingMonitorIfNeeded();
+    }
+
+    partial void OnOnboardingStepChanged(OnboardingStep value) => ClearProvisioningFeedback();
+
     private void StartOnboardingMonitorIfNeeded()
     {
         if (OnboardingCompleted
