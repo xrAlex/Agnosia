@@ -10,6 +10,41 @@ public sealed class HiddenAppUsageObservationReducerTests
         => new(Start.AddSeconds(seconds).ToUnixTimeMilliseconds(), type, package, activity);
 
     [Fact]
+    public void Late_usage_query_from_replaced_monitor_cannot_move_new_monitor_cursor_or_report_old_stop()
+    {
+        var previous = new HiddenAppUsageSession("old", Start);
+        previous.Observe([Event(1, 1, "old")], Start.AddSeconds(2));
+        var current = new HiddenAppUsageSession("target", Start.AddSeconds(5));
+        var now = Start.AddSeconds(9);
+
+        // The previous Android query finishes after the replacement starts.
+        previous.Observe([Event(4, 23, "old"), Event(8, 1, "launcher")], now);
+        Assert.True(previous.LastObservation!.ConfirmedInactive);
+        Assert.Equal(Start.AddSeconds(3).ToUnixTimeMilliseconds(), current.GetQueryBegin(now));
+        Assert.Null(current.LastObservation);
+        var initial = current.Observe([Event(4, 23, "old")], now);
+        Assert.False(initial.SawTargetForeground);
+        Assert.False(initial.ConfirmedInactive);
+        Assert.Null(initial.InactiveSince);
+        Assert.True(current.Observe([Event(6, 1)], now).IsForeground);
+        Assert.Equal(Event(6, 1).Timestamp - 1, current.GetQueryBegin(now));
+        Assert.Equal(Event(8, 1).Timestamp - 1, previous.GetQueryBegin(now));
+    }
+
+    [Fact]
+    public void Restored_monitor_of_same_package_starts_fresh_and_bounds_its_lookback()
+    {
+        var previous = new HiddenAppUsageSession("target", Start);
+        var now = Start.AddMinutes(30);
+        previous.Observe([Event(1780, 23)], now);
+        var restored = new HiddenAppUsageSession("target", Start);
+        Assert.Equal(now.AddMinutes(-10).ToUnixTimeMilliseconds(), restored.GetQueryBegin(now));
+        Assert.False(restored.Observe([], now).ConfirmedInactive);
+        Assert.Equal(now.AddSeconds(-1).ToUnixTimeMilliseconds(), restored.GetQueryBegin(now));
+        Assert.True(previous.LastObservation!.ConfirmedInactive);
+    }
+
+    [Fact]
     public void Fresh_stop_without_resume_confirms_inactivity_and_duplicates_preserve_timestamp()
     {
         var reducer = new HiddenAppUsageObservationReducer("target", Start);

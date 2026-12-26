@@ -38,20 +38,12 @@ public sealed partial class HiddenAppSessionMonitorService : Service
     private static readonly TimeSpan InitialFastPollingWindow = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan PostLaunchTransientUiGracePeriod = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan UserBackgroundHideDelay = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan UsageEventsLookback = TimeSpan.FromMinutes(10);
 
     private readonly Lock _sync = new();
     private CancellationTokenSource? _monitorCts;
     private CancellationTokenSource? _pendingHideRetryCts;
     private HiddenAppSessionStoreState _storeState = HiddenAppSessionStoreState.Empty;
     private ComponentName? _adminComponent;
-    private HiddenAppUsageObservationReducer? _usageReducer;
-#if DEBUG
-    private DateTimeOffset _lastUsageDiagnosticAt;
-#endif
-    private UsageSessionObservation? _lastUsageSessionObservation;
-    private long _nextUsageEventsQueryBeginUnixTimeMilliseconds;
-    private bool _usageEventsProblemWarningLogged;
 
     internal static bool StartMonitoring(Context context, HiddenAppSessionState session)
     {
@@ -250,16 +242,6 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             EnsurePendingHideRetryLocked();
         }
 
-        _usageReducer = null;
-#if DEBUG
-        _lastUsageDiagnosticAt = default;
-#endif
-        _lastUsageSessionObservation = null;
-        _nextUsageEventsQueryBeginUnixTimeMilliseconds = GetSessionStartedAt(session)
-            .AddSeconds(-2)
-            .ToUnixTimeMilliseconds();
-        _usageEventsProblemWarningLogged = false;
-
         if (!AndroidUsageStatsAccessApi.HasAccess(this, LogTag, false, false))
         {
             var updatedLaunchResult = GetSessionLaunchResult(session)
@@ -338,6 +320,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
     private async Task MonitorSessionAsync(HiddenAppSessionState session, CancellationToken cancellationToken)
     {
         var startedAt = GetSessionStartedAt(session);
+        var usage = new HiddenAppUsageSession(session.PackageName, startedAt);
         var stateMachine = new HiddenAppSessionMonitorStateMachine(
             startedAt,
             InitialLaunchGracePeriod,
@@ -354,7 +337,9 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         while (!cancellationToken.IsCancellationRequested)
         {
             var now = DateTimeOffset.UtcNow;
-            var observation = ObserveSession(session, startedAt, now);
+            var observation = ObserveUsageEvents(session, usage, now)
+                              ?? new SessionObservation(false, null, false, null, false, false);
+            cancellationToken.ThrowIfCancellationRequested();
             var transition = stateMachine.MoveNext(now, IsDeviceInteractive(), observation);
             Log.Debug(
                 LogTag,
@@ -365,6 +350,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
                     $"Target foreground evidence observed. package={session.PackageName}, now={now:O}, top={observation.TopPackage ?? "<none>"}.");
                 session = UpdateLaunchResult(
                     session,
+                    cancellationToken,
                     result => result.WithStage(
                         AndroidAppLaunchStage.TargetBecameForeground,
                         $"top={observation.TopPackage ?? "<none>"}"));
@@ -395,7 +381,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
                 Log.Info(
                     LogTag,
                     $"Freeze decision: freeze. package={session.PackageName}, top={observation.TopPackage ?? "<none>"}, inactiveSince={FormatTime(transition.InactiveSince)}, inactiveForMs={transition.InactiveFor?.TotalMilliseconds ?? 0:0}, reason={transition.CompletionReason ?? "<none>"}, decisionReason={transition.DecisionReason}.");
-                CompleteSession(session, transition.CompletionReason ?? "state_machine_completed");
+                CompleteSession(session, transition.CompletionReason ?? "state_machine_completed", cancellationToken);
                 return;
             }
 
@@ -410,30 +396,19 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         }
     }
 
-    private SessionObservation ObserveSession(HiddenAppSessionState session, DateTimeOffset startedAt,
-        DateTimeOffset now)
-    {
-        var usageObservation = ObserveUsageEvents(session.PackageName, startedAt, now);
-        return new SessionObservation(
-            usageObservation?.IsForeground == true,
-            usageObservation?.TopPackage,
-            usageObservation?.IsForeground == false && usageObservation.ConfirmedInactive,
-            usageObservation?.InactiveSince,
-            usageObservation?.SawTargetForeground == true,
-            usageObservation?.IsSystemDelegatedFlow == true);
-    }
-
     private bool IsDeviceInteractive()
     {
         return AndroidSystemApi.GetPowerManager(this)?.IsInteractive != false;
     }
 
-    private void CompleteSession(HiddenAppSessionState session, string reason)
+    private void CompleteSession(HiddenAppSessionState session, string reason, CancellationToken cancellationToken)
     {
         HiddenAppSessionStoreState updatedState;
         var completionStarted = false;
         lock (_sync)
         {
+            // Restoring a session replaces its monitor without changing the persisted session ID.
+            cancellationToken.ThrowIfCancellationRequested();
             updatedState = UpdatePersistedState(current =>
             {
                 if (current.ActiveSession is not { } active || !Matches(active, session)) return current;
@@ -801,52 +776,53 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             : DateTimeOffset.UtcNow;
     }
 
-    private UsageSessionObservation? ObserveUsageEvents(
-        string packageName, DateTimeOffset startedAt, DateTimeOffset now)
+    private SessionObservation? ObserveUsageEvents(
+        HiddenAppSessionState session, HiddenAppUsageSession usage, DateTimeOffset now)
     {
+        var packageName = session.PackageName;
+        var startedAt = usage.StartedAt;
         if (!AndroidUsageStatsAccessApi.HasAccess(this, LogTag, false, false))
         {
-            WarnUsageEventsProblemOnce("Usage stats access is not granted in the work profile.");
+            WarnUsageEventsProblemOnce(usage, "Usage stats access is not granted in the work profile.");
             return null;
         }
         if (AndroidSystemApi.GetUsageStatsManager(this) is not { } manager) return null;
         try
         {
-            var begin = Math.Max(Math.Max(startedAt.AddSeconds(-2).ToUnixTimeMilliseconds(),
-                now.Subtract(UsageEventsLookback).ToUnixTimeMilliseconds()),
-                _nextUsageEventsQueryBeginUnixTimeMilliseconds);
+            var begin = usage.GetQueryBegin(now);
             var events = manager.QueryEvents(begin, now.ToUnixTimeMilliseconds());
             if (events is null) return null;
             var items = ReadUsageEvents(events);
-            _usageReducer ??= new HiddenAppUsageObservationReducer(packageName, startedAt);
-            var result = _usageReducer.Reduce(items);
-            var observation = new UsageSessionObservation(result.IsForeground, result.ConfirmedInactive,
-                result.SawTargetForeground, result.InactiveSince, result.TopPackage, result.IsSystemDelegatedFlow);
-            if (observation != _lastUsageSessionObservation)
+            var previous = usage.LastObservation;
+            var result = usage.Observe(items, now);
+            if (result != previous)
                 Log.Debug(LogTag, $"Usage observation changed. package={packageName}, sessionStart={startedAt:O}, foreground={result.IsForeground}, inactive={result.ConfirmedInactive}, inactiveSince={result.InactiveSince:O}, sawTarget={result.SawTargetForeground}, delegated={result.IsSystemDelegatedFlow}.");
 #if DEBUG
             // Diagnostic control query never advances the production cursor or changes the observation.
             if (!result.SawTargetForeground && now - startedAt <= TimeSpan.FromMinutes(2)
-                && now - _lastUsageDiagnosticAt >= TimeSpan.FromSeconds(5))
+                && now - usage.LastDiagnosticAt >= TimeSpan.FromSeconds(5))
             {
-                _lastUsageDiagnosticAt = now;
-                var fullBegin = startedAt.AddSeconds(-2).ToUnixTimeMilliseconds();
-                var full = manager.QueryEvents(fullBegin, now.ToUnixTimeMilliseconds());
-                Log.Debug(LogTag, $"Usage control query. user={(global::Android.OS.Process.MyUid() / 100000)}, package={packageName}, session={_storeState.ActiveSession?.SessionId}, launchId={_storeState.ActiveSession?.ParentCallbackLaunchId}, begin={begin}, end={now.ToUnixTimeMilliseconds()}, cursor={_nextUsageEventsQueryBeginUnixTimeMilliseconds}, fullBegin={fullBegin}, normalCount={items.Count}, fullAvailable={full is not null}.");
-                if (full is not null)
-                    foreach (var item in ReadUsageEvents(full).Where(item => item.PackageName == packageName).TakeLast(32))
-                        Log.Debug(LogTag, $"Usage control event. package={item.PackageName}, class={item.ClassName}, type={item.Type}, timestamp={item.Timestamp}, inNormal={items.Contains(item)}.");
+                usage.LastDiagnosticAt = now;
+                try
+                {
+                    var fullBegin = startedAt.AddSeconds(-2).ToUnixTimeMilliseconds();
+                    var full = manager.QueryEvents(fullBegin, now.ToUnixTimeMilliseconds());
+                    Log.Debug(LogTag, $"Usage control query. user={(global::Android.OS.Process.MyUid() / 100000)}, package={packageName}, session={session.SessionId}, launchId={session.ParentCallbackLaunchId}, begin={begin}, end={now.ToUnixTimeMilliseconds()}, cursor={usage.GetQueryBegin(now)}, fullBegin={fullBegin}, normalCount={items.Count}, fullAvailable={full is not null}.");
+                    if (full is not null)
+                        foreach (var item in ReadUsageEvents(full).Where(item => item.PackageName == packageName).TakeLast(32))
+                            Log.Debug(LogTag, $"Usage control event. package={item.PackageName}, class={item.ClassName}, type={item.Type}, timestamp={item.Timestamp}, inNormal={items.Contains(item)}.");
+                }
+                catch (Exception exception)
+                {
+                    Log.Debug(LogTag, $"Usage control query failed for {packageName}: {exception.Message}");
+                }
             }
 #endif
-            _lastUsageSessionObservation = observation;
-            var latest = items.Count == 0 ? 0 : items.Max(item => item.Timestamp);
-            _nextUsageEventsQueryBeginUnixTimeMilliseconds = Math.Max(begin,
-                latest > 0 ? latest - 1 : now.AddSeconds(-1).ToUnixTimeMilliseconds());
-            return observation;
+            return result;
         }
         catch (Exception exception)
         {
-            WarnUsageEventsProblemOnce($"Usage query failed for {packageName}: {exception.Message}");
+            WarnUsageEventsProblemOnce(usage, $"Usage query failed for {packageName}: {exception.Message}");
             return null;
         }
     }
@@ -860,11 +836,11 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         return result;
     }
 
-    private void WarnUsageEventsProblemOnce(string message)
+    private static void WarnUsageEventsProblemOnce(HiddenAppUsageSession usage, string message)
     {
-        if (_usageEventsProblemWarningLogged) return;
+        if (usage.WarningLogged) return;
 
-        _usageEventsProblemWarningLogged = true;
+        usage.WarningLogged = true;
         Log.Warn(LogTag, message);
     }
 
@@ -900,6 +876,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
 
     private HiddenAppSessionState UpdateLaunchResult(
         HiddenAppSessionState session,
+        CancellationToken cancellationToken,
         Func<AndroidAppLaunchResult, AndroidAppLaunchResult> update)
     {
         var updatedResult = update(GetSessionLaunchResult(session));
@@ -907,6 +884,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         var updatedSession = session with { LaunchResult = updatedResult };
         lock (_sync)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (_storeState.ActiveSession is null || !Matches(_storeState.ActiveSession, session))
                 return updatedSession;
 
