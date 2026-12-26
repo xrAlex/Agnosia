@@ -20,13 +20,14 @@ public sealed partial class HiddenAppSessionMonitorService
         return state.HasCompletedLaunch(packageName, launchId);
     }
 
-    // Called under the package operation gate, after Android confirms hiding.
-    internal static void CompletePackage(Context context, string packageName)
+    // Called under the package operation gate after Android confirms the manual policy.
+    internal static void CompletePackage(Context context, string packageName, bool hidden)
     {
         var changed = false;
         var completed = UpdatePersistedState(state =>
         {
-            var updated = state.CompletePackage(packageName, "manual_freeze", DateTimeOffset.UtcNow);
+            var updated = state.CompletePackage(packageName, hidden ? "manual_freeze" : "isolation_disabled",
+                DateTimeOffset.UtcNow);
             changed = !ReferenceEquals(updated, state);
             return updated;
         });

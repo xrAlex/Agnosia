@@ -5,4 +5,5 @@ internal sealed record PackageStateResult(
     bool Installed,
     bool Hidden,
     string? LaunchId = null,
-    bool RecoveryAcknowledged = false);
+    bool RecoveryAcknowledged = false,
+    bool? AwaitingHide = null);

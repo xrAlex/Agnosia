@@ -31,15 +31,11 @@ internal sealed class SetPackageHiddenCommandHandler(bool hidden) : IAndroidComm
             return Success("Системные приложения рабочего профиля не замораживаются Agnosia.");
 
         const string tag = "AgnosiaPackageHidden";
-        if (!hidden && HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(package))
-        {
-            if (!AndroidPolicyApi.TrySetApplicationHidden(context.PolicyManager, context.Admin, package, true, tag, out var freezeError))
-                return Failure(freezeError ?? "Не удалось завершить временную сессию.", "package_policy_failed");
-            HiddenAppSessionMonitorService.CompletePackage(context.Context, package);
-        }
+        // Hiding a running package even briefly force-stops it. An explicit unfreeze
+        // ends monitoring as soon as Android confirms the requested visibility.
         if (!AndroidPolicyApi.TrySetApplicationHidden(context.PolicyManager, context.Admin, package, hidden, tag, out var error))
             return Failure(error ?? "Не удалось изменить видимость приложения.", "package_policy_failed");
-        if (hidden) HiddenAppSessionMonitorService.CompletePackage(context.Context, package);
+        HiddenAppSessionMonitorService.CompletePackage(context.Context, package, hidden);
         AndroidQueryCache.Shared.ClearAppInventoryQueries();
         return Success(hidden ? "Приложение скрыто." : "Приложение снова доступно в рабочем профиле.");
 

@@ -25,6 +25,55 @@ public sealed class HiddenAppSessionStoreStateTests
     }
 
     [Fact]
+    public void Disabling_isolation_cancels_automatic_hide_and_preserves_the_launch_callback()
+    {
+        var session = CreateSession("running", "com.example.chat") with { ParentCallbackLaunchId = "launch" };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(session, Now);
+
+        var visible = state.CompletePackage(session.PackageName, "isolation_disabled", Now);
+
+        Assert.False(visible.RequiresPackageMonitoring);
+        Assert.Empty(visible.PrepareForScreenLock(Now).GetPackagesAwaitingHide());
+        var notification = Assert.Single(visible.PendingParentNotifications);
+        Assert.Equal("isolation_disabled", notification.Reason);
+        Assert.Equal("launch", notification.Session.ParentCallbackLaunchId);
+        Assert.Same(visible, visible.CompletePackage(session.PackageName, "isolation_disabled", Now));
+    }
+
+    [Fact]
+    public void Disabling_isolation_cancels_a_pending_retry_without_affecting_another_app()
+    {
+        var session = CreateSession("retry", "com.example.chat") with { ParentCallbackLaunchId = "launch" };
+        var other = CreateSession("other", "com.example.other");
+        var state = HiddenAppSessionStoreState.Empty
+            .StartOrReplace(session, Now)
+            .BeginCompletion(session.SessionId, "background", Now)
+            .RecordHideFailure(session.SessionId, Now)
+            .StartOrReplace(other, Now);
+
+        var visible = state.CompletePackage(session.PackageName, "isolation_disabled", Now);
+
+        Assert.Same(other, visible.ActiveSession);
+        Assert.Empty(visible.GetDuePendingHides(Now.AddMinutes(1)));
+        Assert.Equal("isolation_disabled", Assert.Single(visible.PendingParentNotifications).Reason);
+        Assert.True(visible.HasCompletedLaunch(session.PackageName, "launch"));
+    }
+
+    [Fact]
+    public void Canceled_reservation_does_not_restore_explicitly_unfrozen_previous_package()
+    {
+        var previous = CreateSession("previous", "com.example.chat") with { ParentCallbackLaunchId = "old" };
+        var reserved = CreateSession("reserved", "com.example.other") with { PreviousSession = previous };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(previous, Now).StartOrReplace(reserved, Now);
+
+        var visible = state.CompletePackage(previous.PackageName, "isolation_disabled", Now);
+
+        Assert.Equal(reserved.PackageName, Assert.Single(visible.GetPackagesAwaitingHide()));
+        Assert.Empty(visible.PendingParentNotifications);
+        Assert.True(visible.CancelActive(reserved.SessionId).IsEmpty);
+    }
+
+    [Fact]
     public void New_launch_replaces_completed_notification_for_same_package()
     {
         var active = CreateSession("active", "com.example.active") with { ParentCallbackLaunchId = "old-launch" };

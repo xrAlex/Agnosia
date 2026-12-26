@@ -28,6 +28,22 @@ public sealed class PackageStateResultInterpreterTests
     }
 
     [Fact]
+    public void Manual_unfreeze_requires_confirmed_cancellation_of_automatic_hiding()
+    {
+        var visible = new PackageStateResult(PackageName, true, false, LaunchId: "unacknowledged-callback");
+
+        Assert.False(Read(visible).ConfirmsManualVisibility(false));
+        Assert.False(Read(visible with { AwaitingHide = true }).ConfirmsManualVisibility(false));
+        Assert.True(Read(visible with { AwaitingHide = false }).ConfirmsManualVisibility(false));
+        Assert.False(Read(visible with { AwaitingHide = false, Installed = false }).ConfirmsManualVisibility(false));
+        Assert.False(Read(visible with { AwaitingHide = false, Hidden = true }).ConfirmsManualVisibility(false));
+        Assert.True(Read(visible with { Hidden = true }).ConfirmsManualVisibility(true));
+
+        static PackageStateSnapshot Read(PackageStateResult state) =>
+            PackageStateResultInterpreter.ReadSnapshot(CreateSuccess(state), PackageName);
+    }
+
+    [Fact]
     public void Interpret_AcceptsInstalledPackageWithExpectedHiddenState()
     {
         var result = CreateSuccess(new PackageStateResult(PackageName, true, true));

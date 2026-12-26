@@ -89,7 +89,8 @@ internal sealed class QueryPackageStateCommandHandler : IAndroidCommandHandler
                 installed,
                 hidden,
                 launchId,
-                recoveryAcknowledged));
+                recoveryAcknowledged,
+                HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(query.PackageName)));
 
             stopwatch.Stop();
             return Task.FromResult(AndroidCommandResultEnvelope.Success(

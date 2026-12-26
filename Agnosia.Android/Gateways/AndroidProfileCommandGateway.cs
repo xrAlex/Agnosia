@@ -367,7 +367,7 @@ public static class AndroidProfileCommandGateway
             var query = envelope with { CorrelationId = Guid.NewGuid(), Kind = AndroidCommandKind.QueryPackageState,
                 Priority = AndroidCommandPriority.UserBlocking, PayloadJson = JsonSerializer.Serialize(new PackageStateQuery(packageName)) };
             var state = await center.ExecuteAsync(query, cancellationToken).ConfigureAwait(false);
-            if (PackageStateResultInterpreter.Interpret(state, packageName, hidden).Succeeded)
+            if (PackageStateResultInterpreter.ReadSnapshot(state, packageName).ConfirmsManualVisibility(hidden))
                 return OperationResult.Success(successMessage);
         }
         return result.Succeeded ? OperationResult.Success(successMessage) : OperationResult.Failure(result.Message);

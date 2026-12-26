@@ -87,9 +87,11 @@ internal sealed record HiddenAppSessionStoreState(
         var state = this;
         if (state.ActiveSession is { } active && active.PackageName == packageName)
             state = state.BeginCompletion(active.SessionId, reason, now);
+        else if (state.ActiveSession is { PreviousSession: { } previous } reserved && previous.PackageName == packageName)
+            state = state with { ActiveSession = reserved with { PreviousSession = null } };
 
         foreach (var pending in state.PendingHides.Where(item => item.Session.PackageName == packageName).ToArray())
-            state = state.ConfirmHidden(pending.Session.SessionId, now);
+            state = state.CompletePendingHide(pending.Session.SessionId, now, reason);
 
         return state;
     }
@@ -194,6 +196,9 @@ internal sealed record HiddenAppSessionStoreState(
     }
 
     public HiddenAppSessionStoreState ConfirmHidden(string sessionId, DateTimeOffset now)
+        => CompletePendingHide(sessionId, now, null);
+
+    private HiddenAppSessionStoreState CompletePendingHide(string sessionId, DateTimeOffset now, string? manualReason)
     {
         var index = Array.FindIndex(
             PendingHides,
@@ -216,7 +221,7 @@ internal sealed record HiddenAppSessionStoreState(
             PendingParentNotifications = AddPendingParentNotification(
                 PendingParentNotifications,
                 completed.Session,
-                completed.Reason,
+                manualReason ?? completed.Reason,
                 now)
         };
     }
