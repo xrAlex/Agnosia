@@ -174,6 +174,100 @@ public sealed class DashboardWorkspaceSnapshotTests
     }
 
     [Fact]
+    public async Task Overview_waits_for_inventory_and_notifies_when_even_an_empty_inventory_is_ready()
+    {
+        var inventory = new TaskCompletionSource<DashboardAppInventorySnapshot>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            LoadAppInventoryHandler = (_, cancellation) => inventory.Task.WaitAsync(cancellation)
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+
+        Assert.False(viewModel.IsOperationActive);
+        Assert.False(viewModel.HasCurrentOverviewInventory);
+        Assert.Equal("Syncing", viewModel.OverviewHeadline);
+        Assert.Equal("Syncing", viewModel.OverallStatusCaption);
+
+        var changes = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        viewModel.PropertyChanged += (_, args) => changes.Enqueue(args.PropertyName);
+        inventory.SetResult(DashboardAppInventorySnapshot.Empty);
+        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory
+                                               && changes.Contains(nameof(viewModel.HasCurrentOverviewInventory))
+                                               && changes.Contains(nameof(viewModel.OverviewHeadline))
+                                               && changes.Contains(nameof(viewModel.OverallStatusCaption)),
+            "The empty inventory and updated status should be published.");
+
+        Assert.Equal(0, viewModel.TotalManagedAppsCount);
+        Assert.Equal("Active", viewModel.OverviewHeadline);
+        Assert.Equal("Ok", viewModel.OverallStatusCaption);
+    }
+
+    [Fact]
+    public async Task Overview_hides_stale_counts_after_inventory_failure_and_recovers_on_retry()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            AppInventory = new DashboardAppInventorySnapshot(
+                [TestSnapshots.App(ProfileKind.Personal, "com.example.alpha", "Alpha")], [])
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory,
+            "The initial inventory should be current.");
+
+        var inventory = new TaskCompletionSource<DashboardAppInventorySnapshot>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        services.LoadAppInventoryHandler = (_, cancellation) => inventory.Task.WaitAsync(cancellation);
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        Assert.False(viewModel.HasCurrentOverviewInventory);
+        Assert.Equal("Syncing", viewModel.OverviewHeadline);
+
+        inventory.SetException(new InvalidOperationException("Inventory unavailable."));
+        await AsyncAssert.EventuallyAsync(() => viewModel.StatusIsError,
+            "The inventory failure should be reported.");
+        Assert.False(viewModel.HasCurrentOverviewInventory);
+        Assert.Equal(1, viewModel.TotalManagedAppsCount);
+        Assert.Equal("Error", viewModel.OverallStatusCaption);
+
+        // Saving an unrelated setting clears the general status without reloading the inventory.
+        viewModel.StatusIsError = false;
+        Assert.Equal("Error", viewModel.OverallStatusCaption);
+        Assert.Equal("Error", viewModel.OverallStatusText);
+
+        services.LoadAppInventoryHandler = (_, _) => Task.FromResult(DashboardAppInventorySnapshot.Empty);
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory,
+            "A successful retry should make the new inventory current.");
+        Assert.Equal(0, viewModel.TotalManagedAppsCount);
+        Assert.False(viewModel.StatusIsError);
+    }
+
+    [Fact]
+    public async Task Overview_keeps_unavailable_profile_status_during_background_inventory_load()
+    {
+        var inventory = new TaskCompletionSource<DashboardAppInventorySnapshot>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(
+                workProfileAvailable: false, workProfileState: WorkProfileStateKind.Unavailable),
+            LoadAppInventoryHandler = (_, cancellation) => inventory.Task.WaitAsync(cancellation)
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+
+        Assert.Equal("WPUnavailable", viewModel.OverviewHeadline);
+        Assert.Equal("WPUnavailable", viewModel.OverallStatusCaption);
+        inventory.SetResult(DashboardAppInventorySnapshot.Empty);
+        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory,
+            "The personal inventory should finish loading.");
+    }
+
+    [Fact]
     public async Task Failed_inventory_refresh_keeps_apps_and_never_reports_updated()
     {
         var services = new TestPlatformServices

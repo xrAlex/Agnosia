@@ -188,7 +188,17 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsActivityIndicatorActive))]
+    [NotifyPropertyChangedFor(nameof(OverviewHeadline))]
+    [NotifyPropertyChangedFor(nameof(OverallStatusText))]
+    [NotifyPropertyChangedFor(nameof(OverallStatusCaption))]
+    [NotifyPropertyChangedFor(nameof(HasCurrentOverviewInventory))]
     private partial bool IsInventoryLoadInProgress { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCurrentOverviewInventory))]
+    [NotifyPropertyChangedFor(nameof(OverallStatusText))]
+    [NotifyPropertyChangedFor(nameof(OverallStatusCaption))]
+    private partial bool? LastInventoryLoadSucceeded { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOperationActive))]
@@ -196,6 +206,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(OverviewHeadline))]
     [NotifyPropertyChangedFor(nameof(OverallStatusText))]
     [NotifyPropertyChangedFor(nameof(OverallStatusCaption))]
+    [NotifyPropertyChangedFor(nameof(HasCurrentOverviewInventory))]
     public partial bool IsDashboardRefreshing { get; set; }
 
     [ObservableProperty]
@@ -317,28 +328,32 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             WorkProfileAvailable,
             HasSetup);
 
+    private bool IsOverviewSyncing => IsOperationActive || (IsInventoryLoadInProgress && WorkProfileAvailable);
+
+    private bool HasOverviewError => StatusIsError || LastInventoryLoadSucceeded == false;
+
     public string OverviewHeadline =>
         DashboardStatusTextFormatter.GetOverviewHeadline(
             HasLoadedSnapshot,
             IsSupported,
             HasSetup,
-            IsOperationActive,
+            IsOverviewSyncing,
             WorkProfileAvailable);
 
     public string OverallStatusText =>
         DashboardStatusTextFormatter.GetOverallStatusText(
-            StatusIsError,
+            HasOverviewError,
             HasLoadedSnapshot,
-            IsOperationActive,
+            IsOverviewSyncing,
             IsSupported,
             HasSetup,
             WorkProfileAvailable);
 
     public string OverallStatusCaption =>
         DashboardStatusTextFormatter.GetOverallStatusCaption(
-            StatusIsError,
+            HasOverviewError,
             HasLoadedSnapshot,
-            IsOperationActive,
+            IsOverviewSyncing,
             IsSupported,
             HasSetup,
             WorkProfileAvailable);
@@ -421,6 +436,9 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     public string LastRefreshTimeText => LastRefreshedAt?.ToString("HH:mm:ss") ?? string.Empty;
 
     public int TotalManagedAppsCount => PersonalAppsCount + WorkAppsCount;
+
+    public bool HasCurrentOverviewInventory =>
+        LastInventoryLoadSucceeded == true && !IsInventoryLoadInProgress && !IsDashboardRefreshing;
 
     public int HiddenWorkAppsCount => _workApps.Count(app => app.IsHidden);
 
@@ -707,8 +725,9 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     {
         await InvokeOnUiThreadActionAsync(() =>
         {
-            CancelInventoryLoad(true);
             IsDashboardRefreshing = true;
+            CancelInventoryLoad(true);
+            LastInventoryLoadSucceeded = null;
             StatusIsError = false;
             StatusMessage = "Updating";
         }, DispatcherPriority.Background).ConfigureAwait(false);
@@ -756,6 +775,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             {
                 HasLoadedSnapshot = true;
                 HasLoadedInventory = true;
+                LastInventoryLoadSucceeded = false;
                 StatusIsError = true;
                 _dashboardRefreshFailed = true;
                 StatusMessage = ResolveExceptionMessage(ex, "UpdateState");

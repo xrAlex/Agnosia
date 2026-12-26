@@ -44,6 +44,7 @@ public partial class DashboardWorkspaceViewModel
         inventoryCancellation = new CancellationTokenSource();
         _inventoryLoadCancellation = inventoryCancellation;
         IsInventoryLoadInProgress = true;
+        LastInventoryLoadSucceeded = null;
         return ++_inventoryLoadGeneration;
     }
 
@@ -79,6 +80,7 @@ public partial class DashboardWorkspaceViewModel
                 ApplyInventorySnapshot(preserveCurrentWorkAppsOnEmpty
                     ? PreserveCurrentWorkAppsOnEmpty(profileSnapshot, inventory)
                     : inventory);
+                LastInventoryLoadSucceeded = true;
                 HasLoadedInventory = true;
                 IsInventoryLoading = false;
                 if (!StatusIsError && StatusMessage == "LoadingApps") StatusMessage = "Updated";
@@ -94,6 +96,7 @@ public partial class DashboardWorkspaceViewModel
                 if (!IsCurrentInventoryLoad(generation, inventoryCancellation)) return;
 
                 HasLoadedInventory = true;
+                LastInventoryLoadSucceeded = false;
                 IsInventoryLoading = false;
                 StatusIsError = true;
                 StatusMessage = ResolveExceptionMessage(ex, "LoadAppsFailed");
