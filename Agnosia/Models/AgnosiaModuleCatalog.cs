@@ -6,7 +6,8 @@ public static class AgnosiaModuleCatalog
         AgnosiaModuleKind.FileShuttle,
         "File Shuttle",
         "Передача файлов между личным и рабочим профилем",
-        "File Shuttle показывает хранилище второго профиля в системном приложении Files, благодаря этому можно безопасно передавать файлы в рабочий профиль из основного и назад");
+        "Копируйте файлы между профилями через системное приложение «Файлы». " +
+        "Кнопка ниже откроет его в личном профиле. Чтобы установить APK в рабочий профиль, откройте файл через «Файлы» со значком портфеля.");
 
     public static AgnosiaModuleMetadata VpnGuard { get; } = new(
         AgnosiaModuleKind.VpnGuard,
