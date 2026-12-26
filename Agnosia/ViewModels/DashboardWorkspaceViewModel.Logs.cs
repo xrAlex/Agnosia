@@ -8,6 +8,7 @@ namespace Agnosia.ViewModels;
 public partial class DashboardWorkspaceViewModel
 {
     private int _logGeneration;
+    private int _latestLogRead;
     private bool _clearingLogs;
 
     [ObservableProperty]
@@ -88,8 +89,9 @@ public partial class DashboardWorkspaceViewModel
 
     private async Task ReloadPlatformLogsAsync(bool force = false)
     {
-        var generation = await InvokeOnUiThreadFuncAsync(
-                () => LoggingEnabled && !_clearingLogs && (force || IsLogWindowOpen) ? _logGeneration : -1,
+        var (generation, read) = await InvokeOnUiThreadFuncAsync(
+                () => LoggingEnabled && !_clearingLogs && (force || IsLogWindowOpen)
+                    ? (_logGeneration, ++_latestLogRead) : (-1, 0),
                 DispatcherPriority.Background)
             .ConfigureAwait(false);
         if (generation < 0) return;
@@ -100,7 +102,8 @@ public partial class DashboardWorkspaceViewModel
             await InvokeOnUiThreadActionAsync(() =>
             {
                 if (_clearingLogs || generation != _logGeneration) return;
-                LogLoadErrorMessage = string.Empty;
+                // Entries merge by id within this window, but only the newest read owns the error.
+                if (read == _latestLogRead) LogLoadErrorMessage = string.Empty;
                 ImportPlatformLogs(logs);
             }, DispatcherPriority.Background).ConfigureAwait(false);
         }
@@ -108,7 +111,7 @@ public partial class DashboardWorkspaceViewModel
         {
             await InvokeOnUiThreadActionAsync(() =>
             {
-                if (_clearingLogs || generation != _logGeneration) return;
+                if (_clearingLogs || generation != _logGeneration || read != _latestLogRead) return;
                 LogLoadErrorMessage = "Не удалось загрузить журнал. Повторите попытку, когда рабочий профиль доступен.";
             }, DispatcherPriority.Background).ConfigureAwait(false);
         }

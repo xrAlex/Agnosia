@@ -32,6 +32,33 @@ public sealed class DashboardWorkspaceLogTests
         Assert.False(viewModel.IsLogWindowOpen);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Only_the_latest_log_read_updates_the_error_while_entries_still_merge(bool latestSucceeded)
+    {
+        var read = new TaskCompletionSource<IReadOnlyList<AppLogEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            LoadLogsHandler = () => { started.SetResult(); return read.Task; }
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        var opening = owner.OpenLogsCommand.ExecuteAsync(null);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        services.LoadLogsHandler = latestSucceeded ? null : () => throw new IOException();
+        services.RecentLogs = [OldEntry()];
+        await owner.RefreshCommand.ExecuteAsync(null);
+        if (latestSucceeded) read.SetException(new IOException());
+        else read.SetResult([OldEntry()]);
+        await opening;
+
+        Assert.Equal(!latestSucceeded, owner.HasLogLoadError);
+        Assert.Contains("old-event", owner.LogOutput);
+    }
+
     [Fact]
     public async Task Failed_log_read_preserves_entries_and_releases_dashboard_refresh()
     {
