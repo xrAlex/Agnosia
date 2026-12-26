@@ -54,7 +54,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         });
     private readonly Dictionary<AppItemKey, AppItemViewModel> _appItemCache = [];
     private readonly Dictionary<AgnosiaModuleKind, AgnosiaModuleViewModel> _moduleItemCache = [];
-    private readonly ObservableCollection<PermissionItemViewModel> _permissionItems = [];
+    private volatile IReadOnlyList<PermissionItemViewModel> _permissionItems = [];
+    private volatile IReadOnlyList<PermissionItemViewModel> _onboardingPermissionItems = [];
     private readonly ObservableCollection<PermissionItemViewModel> _settingsPermissionItems = [];
     private readonly ObservableCollection<AgnosiaModuleViewModel> _moduleItems = [];
     private AppItemViewModel[] _visibleApps = [];
@@ -81,8 +82,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     public ReadOnlyObservableCollection<PermissionItemViewModel> PermissionItems { get; }
 
-    public IReadOnlyList<PermissionItemViewModel> OnboardingPermissionItems =>
-        _settingsPermissionItems.ToArray();
+    public IReadOnlyList<PermissionItemViewModel> OnboardingPermissionItems => _onboardingPermissionItems;
 
     public ReadOnlyObservableCollection<AgnosiaModuleViewModel> Modules { get; }
 
@@ -361,10 +361,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     public string LogSummary => _eventLogService.Summary;
 
-    public string PermissionSummary =>
-        _settingsPermissionItems.Count == 0
-            ? "NotChecked"
-            : $"GrantedCount|{_settingsPermissionItems.Count(item => item.IsGranted)}|{_settingsPermissionItems.Count}";
+    public string PermissionSummary => OnboardingPermissionSummary;
 
     public string OnboardingPermissionSummary
     {
@@ -377,9 +374,14 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         }
     }
 
-    public bool AreOnboardingPermissionsGranted =>
-        AppPermissionKinds.All(kind =>
-            _permissionItems.Any(item => item.Kind == kind && item.IsGranted));
+    public bool AreOnboardingPermissionsGranted
+    {
+        get
+        {
+            var items = _permissionItems;
+            return AppPermissionKinds.All(kind => items.Any(item => item.Kind == kind && item.IsGranted));
+        }
+    }
 
     public bool IsWorkProfileRecoveryVisible =>
         WorkProfileRecovery != WorkProfileRecoveryKind.None
@@ -456,14 +458,19 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     public string RiskSummarySupportText => "Приложения которые могут следить за пользователем";
 
-    public bool IsPermissionWarningVisible =>
-        _settingsPermissionItems.Count > 0
-        && _settingsPermissionItems.Any(item => !item.IsGranted);
+    public bool IsPermissionWarningVisible => OnboardingPermissionItems.Any(item => !item.IsGranted);
 
-    public string PermissionStateValue => $"{GrantedSettingsPermissionsCount}/{_settingsPermissionItems.Count}";
+    public string PermissionStateValue
+    {
+        get
+        {
+            var items = OnboardingPermissionItems;
+            return $"{items.Count(item => item.IsGranted)}/{items.Count}";
+        }
+    }
 
     public string PermissionStateSupportText =>
-        $"Не выданы {MissingSettingsPermissionsCount}";
+        $"Не выданы {OnboardingPermissionItems.Count(item => !item.IsGranted)}";
 
     public string LogOutput => _eventLogService.Output;
 
@@ -1897,15 +1904,15 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     private void ApplyPermissionSnapshots(IReadOnlyList<PermissionSnapshot> snapshots)
     {
-        _permissionItems.Clear();
+        var items = snapshots.Select(snapshot => new PermissionItemViewModel(this, snapshot)).ToArray();
+        var settings = items.Where(item => IsAppPermission(item.Kind) && item.Kind != PermissionKind.WorkProfile)
+            .ToArray();
+
+        // Settings keeps its bound collection. Summary readers must never see its intermediate Clear/Add states.
         _settingsPermissionItems.Clear();
-        foreach (var snapshot in snapshots)
-        {
-            var item = new PermissionItemViewModel(this, snapshot);
-            _permissionItems.Add(item);
-            if (IsAppPermission(snapshot.Kind) && snapshot.Kind != PermissionKind.WorkProfile)
-                _settingsPermissionItems.Add(item);
-        }
+        foreach (var item in settings) _settingsPermissionItems.Add(item);
+        _permissionItems = items;
+        _onboardingPermissionItems = Array.AsReadOnly(settings);
 
         OnPropertyChanged(nameof(PermissionSummary));
         OnPropertyChanged(nameof(OnboardingPermissionItems));
@@ -2084,12 +2091,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     private int ModulesRequiringAttentionCount =>
         _moduleItems.Count(module => module.State is AgnosiaModuleState.PartiallyEnabled or AgnosiaModuleState.Unavailable);
-
-    private int GrantedSettingsPermissionsCount =>
-        _settingsPermissionItems.Count(item => item.IsGranted);
-
-    private int MissingSettingsPermissionsCount =>
-        _settingsPermissionItems.Count(item => !item.IsGranted);
 
     private int CountRiskyApps(AppPermissionRiskLevel level)
     {

@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using Agnosia.Models;
 using Agnosia.Unit.TestDoubles;
 using Agnosia.Unit.TestSupport;
@@ -121,6 +122,32 @@ public sealed class DashboardWorkspaceRecoveryTests
         services.LoadModulesHandler = null;
         viewModel.HandlePrimaryActivityResumed();
         await AsyncAssert.EventuallyAsync(() => !viewModel.StatusIsError, "Resume should recover module state.");
+    }
+
+    [Fact]
+    public async Task Permission_refresh_never_publishes_a_partial_onboarding_list()
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            Permissions = TestSnapshots.RequiredOnboardingPermissions(granted: false)
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        var initial = viewModel.OnboardingPermissionItems;
+        var observed = new List<string>();
+        ((INotifyCollectionChanged)viewModel.PermissionItems).CollectionChanged += (_, _) =>
+            observed.Add(viewModel.OnboardingPermissionSummary);
+
+        services.Permissions = TestSnapshots.RequiredOnboardingPermissions(granted: true);
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+
+        Assert.NotEmpty(observed);
+        Assert.All(observed, value => Assert.True(value is "GrantedCount|0|3" or "GrantedCount|3|3", value));
+        Assert.All(initial, permission => Assert.False(permission.IsGranted));
+        Assert.Equal("GrantedCount|3|3", viewModel.OnboardingPermissionSummary);
+        Assert.Equal(viewModel.PermissionSummary, viewModel.OnboardingPermissionSummary);
+        Assert.True(viewModel.AreOnboardingPermissionsGranted);
     }
 
     [Fact]
