@@ -571,9 +571,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     partial void OnWorkProfileAvailableChanged(bool value)
     {
-        if (value && SelectedModule?.OperationFeedback == "WorkProfilePaused")
-            SelectedModule.SetOperationFeedback(null);
-
         if (value && OnboardingStep == OnboardingStep.WorkProfile)
         {
             SetPreparingOnboardingPermissions(true);
@@ -1505,6 +1502,13 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             IsSettingUp = snapshot.IsSettingUp;
             WorkProfileAvailable = snapshot.WorkProfileAvailable;
             WorkProfileState = snapshot.WorkProfileState;
+            // A pause and resume may both happen between two dashboard reads.
+            if (WorkProfileAvailable)
+            {
+                if (SelectedApp?.OperationFeedback == "WorkProfilePaused") SelectedApp.SetOperationFeedback("WorkProfileRetry");
+                if (SelectedModule?.OperationFeedback == "WorkProfilePaused") SelectedModule.SetOperationFeedback(null);
+            }
+
             WorkProfileRecovery = snapshot.WorkProfileRecovery;
             if (WorkProfileRecovery == WorkProfileRecoveryKind.None
                 || WorkProfileRecovery != previousRecovery)

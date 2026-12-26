@@ -33,6 +33,7 @@
     <system:String x:Key="String.Dashboard.Error.PermissionRequestFailed">Не удалось открыть запрос разрешения.</system:String>
     <system:String x:Key="String.Dashboard.Error.ModuleUpdateFailed">Не удалось изменить состояние модуля.</system:String>
     <system:String x:Key="String.Dashboard.Error.WorkProfilePaused">Рабочий профиль на паузе. Включите рабочие приложения в Android и повторите действие.</system:String>
+    <system:String x:Key="String.Dashboard.Error.WorkProfileRetry">Действие не выполнено из-за паузы рабочего профиля. Повторите попытку.</system:String>
     <system:String x:Key="String.Dashboard.Error.DocumentsUiOpenFailed">Не удалось открыть приложение «Файлы».</system:String>
     <system:String x:Key="String.Dashboard.Error.AppDetailsSettingsFailed">Не удалось открыть настройки приложения.</system:String>
     <system:String x:Key="String.Dashboard.Error.GenericOperationFailed">Не удалось выполнить операцию.</system:String>

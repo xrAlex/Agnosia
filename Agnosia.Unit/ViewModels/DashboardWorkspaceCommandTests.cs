@@ -8,6 +8,62 @@ namespace Agnosia.Unit.ViewModels;
 
 public sealed class DashboardWorkspaceCommandTests
 {
+    [Theory]
+    [InlineData(false, "WorkProfilePaused", "WorkProfileRetry")]
+    [InlineData(true, "WorkProfilePaused", "WorkProfileRetry")]
+    [InlineData(true, "InstallationCanceled", "InstallationCanceled")]
+    public async Task A_resumed_work_profile_only_replaces_pause_feedback_in_the_open_app_card(
+        bool move, string failure, string remaining)
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(workProfileAvailable: false,
+                workProfileState: WorkProfileStateKind.Unavailable),
+            AppInventory = new DashboardAppInventorySnapshot([TestSnapshots.App(ProfileKind.Personal)], []),
+            CloneHandler = (_, _) => Task.FromResult(OperationResult.Failure(failure))
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        await workspace.EnsureInitializedAsync();
+        await AsyncAssert.EventuallyAsync(() => workspace.VisibleApps.Count == 1, "Personal app should load.");
+        var app = Assert.Single(workspace.VisibleApps);
+        app.OpenControlsCommand.Execute(null);
+        await (move ? app.MoveToWorkCommand : app.CloneCommand).ExecuteAsync(null);
+        Assert.Equal(failure, app.OperationFeedback);
+        Assert.Empty(services.UninstallRequests);
+
+        services.DashboardProfile = TestSnapshots.Dashboard();
+        await workspace.RefreshCommand.ExecuteAsync(null);
+
+        Assert.True(workspace.WorkProfileAvailable);
+        Assert.Same(app, workspace.SelectedApp);
+        Assert.Equal(remaining, app.OperationFeedback);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_pause_between_two_available_snapshots_keeps_an_explicit_retry_message(bool move)
+    {
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            AppInventory = new DashboardAppInventorySnapshot([TestSnapshots.App(ProfileKind.Personal)], []),
+            CloneHandler = (_, _) => Task.FromResult(OperationResult.Failure("WorkProfilePaused"))
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        await workspace.EnsureInitializedAsync();
+        await AsyncAssert.EventuallyAsync(() => workspace.VisibleApps.Count == 1, "Personal app should load.");
+        var app = Assert.Single(workspace.VisibleApps);
+        app.OpenControlsCommand.Execute(null);
+
+        await (move ? app.MoveToWorkCommand : app.CloneCommand).ExecuteAsync(null);
+
+        Assert.True(workspace.WorkProfileAvailable);
+        Assert.Equal("WorkProfileRetry", app.OperationFeedback);
+        Assert.Single(services.CloneRequests);
+        Assert.Empty(services.UninstallRequests);
+    }
+
     [Fact]
     public async Task App_feedback_is_scoped_to_open_card_and_cleared_on_retry()
     {
