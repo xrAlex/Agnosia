@@ -25,6 +25,15 @@ public sealed class PackageInstallerFeedbackTests
     }
 
     [Fact]
+    public void Missing_split_explains_how_to_install_a_complete_package()
+    {
+        var message = PackageInstallerFeedback.Failure(AndroidCommandContract.PackageInstallerOperationInstall,
+            false, "INSTALL_FAILED_MISSING_SPLIT: Missing split for example");
+        Assert.Contains("полный APK", message);
+        Assert.Contains("скопируйте", message);
+    }
+
+    [Fact]
     public void Actual_failures_keep_the_diagnostic_for_the_original_action()
     {
         Assert.Equal("Android отклонил удаление приложения. DELETE_FAILED_DEVICE_POLICY_MANAGER",

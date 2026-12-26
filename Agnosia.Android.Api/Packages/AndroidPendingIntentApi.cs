@@ -14,7 +14,10 @@ public static class AndroidPendingIntentApi
         string? packageName = null,
         string? operation = null,
         bool restoreHiddenState = false,
-        string? operationId = null)
+        string? operationId = null,
+        long? selectedApkVersion = null,
+        Guid? commandId = null,
+        PendingIntent? resultCallback = null)
     {
         var intent = new Intent(context, receiverType);
         intent.SetAction(action);
@@ -30,6 +33,12 @@ public static class AndroidPendingIntentApi
             intent.PutExtra(AndroidCommandContract.ExtraPackageInstallerOperation, operation);
 
         intent.PutExtra(AndroidCommandContract.ExtraRestoreHiddenState, restoreHiddenState);
+        if (selectedApkVersion is { } version && commandId is { } id)
+        {
+            intent.PutExtra(AndroidCommandContract.ExtraSourceVersionCode, version);
+            intent.PutExtra(AndroidCommandContract.ExtraCommandCorrelationId, id.ToString("D"));
+            if (resultCallback is not null) intent.PutExtra(AndroidCommandContract.ExtraCommandResultCallback, resultCallback);
+        }
 
         var requestCode = string.IsNullOrWhiteSpace(packageName) && string.IsNullOrWhiteSpace(operation)
             ? 0

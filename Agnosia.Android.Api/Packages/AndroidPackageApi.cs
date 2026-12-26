@@ -109,7 +109,9 @@ public static class AndroidPackageApi
                 return true;
             }
 
-            StartSessionInstall(activity, packageName, installParts, callbackPendingIntent, logTag, onError, onSessionCreated);
+            var sources = installParts.Select(path => AndroidUri.FromFile(new JavaFile(path))
+                ?? throw new StaleInstallSourceException(path)).ToArray();
+            StartSessionInstall(activity, packageName, sources, callbackPendingIntent, logTag, onError, onSessionCreated);
             return true;
         }
         catch (PackageManager.NameNotFoundException)
@@ -142,14 +144,29 @@ public static class AndroidPackageApi
         }
     }
 
+    public static void StartSelectedApkInstall(Activity activity, string packageName, AndroidUri selectedApk,
+        PendingIntent callback, string logTag, Action<string> onError,
+        Func<bool> canCommit, CancellationToken cancellationToken)
+    {
+        if (selectedApk.Scheme != "content" || activity.PackageManager?.PackageInstaller is null)
+        {
+            onError("Android не смог открыть выбранный APK.");
+            return;
+        }
+        StartSessionInstall(activity, packageName, [selectedApk], callback, logTag, onError, null,
+            canCommit, cancellationToken);
+    }
+
     private static void StartSessionInstall(
         Activity activity,
         string? packageName,
-        IReadOnlyList<string> installParts,
+        IReadOnlyList<AndroidUri> installParts,
         PendingIntent callbackPendingIntent,
         string logTag,
         Action<string> onError,
-        Action<int>? onSessionCreated)
+        Action<int>? onSessionCreated,
+        Func<bool>? canCommit = null,
+        CancellationToken cancellationToken = default)
     {
         var packageInstaller = activity.PackageManager!.PackageInstaller;
         int sessionId;
@@ -168,25 +185,27 @@ public static class AndroidPackageApi
 
         Log.Info(logTag, $"Install session created. sessionId={sessionId}, package={packageName}, user={AndroidProcess.MyUserHandle()}, parts={installParts.Count}.");
         onSessionCreated?.Invoke(sessionId);
-        _ = Task.Run(() =>
+        _ = Task.Run(async () =>
         {
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 using var session = packageInstaller.OpenSession(sessionId);
 
                 var writtenParts = 0;
-                foreach (var path in installParts)
+                foreach (var uri in installParts)
                 {
-                    var file = new JavaFile(path);
-                    if (!file.Exists() || !file.CanRead()) throw new StaleInstallSourceException(path);
-
-                    var uri = AndroidUri.FromFile(file)
-                              ?? throw new InvalidOperationException($"Failed to prepare APK URI: {path}");
+                    if (uri.Scheme == "file" && uri.Path is { } path)
+                    {
+                        using var file = new JavaFile(path);
+                        if (!file.Exists() || !file.CanRead()) throw new StaleInstallSourceException(path);
+                    }
                     using var input = activity.ContentResolver?.OpenInputStream(uri)
-                                      ?? throw new InvalidOperationException($"Failed to open APK: {uri}");
+                                      ?? throw new IOException("Failed to open APK.");
 
                     using var output = session.OpenWrite(Guid.NewGuid().ToString("N"), 0, -1);
-                    input.CopyTo(output);
+                    if (canCommit is null) input.CopyTo(output);
+                    else await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
                     session.Fsync(output);
                     writtenParts++;
                 }
@@ -195,6 +214,14 @@ public static class AndroidPackageApi
                     throw new InvalidOperationException("Android did not provide any APKs for installation.");
 
                 Log.Info(logTag, $"Committing install session. sessionId={sessionId}, package={packageName}, parts={writtenParts}.");
+                cancellationToken.ThrowIfCancellationRequested();
+                if (canCommit?.Invoke() == false)
+                {
+                    packageInstaller.AbandonSession(sessionId);
+                    activity.RunOnUiThread(() => onError("Состояние приложения изменилось. Выберите APK повторно."));
+                    return;
+                }
+                cancellationToken.ThrowIfCancellationRequested();
                 session.Commit(callbackPendingIntent.IntentSender);
             }
             catch (Exception exception)
@@ -208,6 +235,7 @@ public static class AndroidPackageApi
                     Log.Warn(logTag, $"Failed to abandon install session {sessionId}: {abandonException}");
                 }
 
+                if (cancellationToken.IsCancellationRequested) return;
                 if (IsStaleInstallSourceException(exception))
                 {
                     Log.Warn(logTag, $"Package installation source became unavailable: {exception}");

@@ -67,6 +67,25 @@
                          AutomationProperties.Name="Поиск приложений"
                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
 
+                <StackPanel IsVisible="{Binding IsWorkProfileSelected}" Spacing="6">
+                    <Button Classes="segment-chip"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            AutomationProperties.Name="Установить APK в рабочий профиль"
+                            Command="{Binding InstallWorkApkCommand}"
+                            IsEnabled="{Binding WorkProfileAvailable}">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <PathIcon Classes="button-icon" Data="{StaticResource IconFilesGeometry}" />
+                            <TextBlock Grid.Column="1" Classes="button-label" TextWrapping="Wrap"
+                                       Text="Установить APK в рабочий профиль" />
+                        </Grid>
+                    </Button>
+                    <TextBlock Classes="page-caption"
+                               IsVisible="{Binding HasApkInstallFeedback}"
+                               TextWrapping="Wrap"
+                               Text="{Binding ApkInstallFeedback, Converter={StaticResource LocalizationConverter}}" />
+                </StackPanel>
+
                 <Border Classes="surface-card compact"
                         HorizontalAlignment="Stretch"
                         IsVisible="{Binding IsEmptyStateVisible}">

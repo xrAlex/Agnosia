@@ -26,20 +26,21 @@ internal static class PackageInstallerCallbackCoordinator
         }
     }
 
-    public static void Dispatch(Intent intent)
+    public static DummyActivity? FindOwner(Intent intent)
     {
         var operationId = intent.GetStringExtra(AndroidCommandContract.ExtraPackageInstallerOperationId);
-        if (operationId is null) return;
-        DummyActivity? activity;
+        if (operationId is null) return null;
         lock (Sync)
         {
-            if (!Operations.TryGetValue(operationId, out activity))
-            {
-                Log.Warn("AgnosiaPkgCallback", $"No activity owns installer callback. operationId={operationId}.");
-                return;
-            }
+            if (Operations.TryGetValue(operationId, out var activity)) return activity;
         }
+        Log.Warn("AgnosiaPkgCallback", $"No activity owns installer callback. operationId={operationId}.");
+        return null;
+    }
 
-        activity.RunOnUiThread(() => activity.HandlePackageInstallerCallback(new Intent(intent)));
+    public static void Dispatch(Intent intent)
+    {
+        var activity = FindOwner(intent);
+        if (activity is not null) activity.RunOnUiThread(() => activity.HandlePackageInstallerCallback(new Intent(intent)));
     }
 }

@@ -69,14 +69,8 @@ public sealed partial class DummyActivity
             if (_commandKind == AndroidCommandKind.InstallPackage && resultCode == Result.Ok
                 && _manuallyVisibleCopyCommand == _commandCorrelationId)
                 data.PutExtra(AndroidCommandContract.ResultWorkCopyWasManuallyVisible, true);
-            data.SetAction(AgnosiaActions.CommandResult);
-            data.PutExtra(
-                AndroidCommandContract.ExtraCommandCorrelationId,
-                _commandCorrelationId.ToString("D"));
-            data.PutExtra(AndroidCommandContract.ExtraCommandKind, _commandKind.ToString());
-            data.PutExtra(AndroidCommandContract.ResultCommandResultCode, (int)resultCode);
-            TrySignResult(data);
-            Receivers.ActivityCommandResultReceiver.Send(this, Intent, resultCode, data);
+            Receivers.ActivityCommandResultReceiver.SignAndSend(
+                this, Intent, _commandCorrelationId, _commandKind, resultCode, data);
         }
 
         var completionMessage =

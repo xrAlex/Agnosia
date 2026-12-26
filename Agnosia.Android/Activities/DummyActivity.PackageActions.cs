@@ -1,3 +1,4 @@
+using Agnosia.Android.Infrastructure;
 using Agnosia.Android.Receivers;
 using Agnosia.Android.Services;
 using Android.Content;
@@ -67,12 +68,14 @@ public sealed partial class DummyActivity
     }
 
     private PendingIntent RegisterPackageInstallerCallback(
-        string? packageName, string operation, bool restoreHiddenState = false)
+        string? packageName, string operation, bool restoreHiddenState = false, long? selectedApkVersion = null)
     {
         _packageInstallerOperationId = Guid.NewGuid().ToString("D");
         _packageInstallerCallback = AndroidPendingIntentApi.CreatePackageInstallerCallbackPendingIntent(
             this, typeof(PackageInstallerCallbackReceiver), AgnosiaActions.PackageInstallerCallback,
-            packageName, operation, restoreHiddenState, _packageInstallerOperationId);
+            packageName, operation, restoreHiddenState, _packageInstallerOperationId, selectedApkVersion, _commandCorrelationId,
+            selectedApkVersion is null ? null : AndroidIntentExtras.ReadPendingIntent(
+                Intent, AndroidCommandContract.ExtraCommandResultCallback));
         // Keep ownership while paused behind Android's confirmation UI. Dashboard
         // query Activities must never receive the result of this operation.
         PackageInstallerCallbackCoordinator.Register(_packageInstallerOperationId, this);
@@ -94,7 +97,9 @@ public sealed partial class DummyActivity
         }
         PackageInstallerCallbackCoordinator.Unregister(_packageInstallerOperationId, this);
         _packageInstallerOperationId = null;
-        _packageInstallerCallback?.Cancel();
+        // An already committed APK may still be awaiting the system confirmation.
+        // Let the work receiver finish isolation if this activity is no longer available.
+        if (!_preserveSelectedApkCallback) _packageInstallerCallback?.Cancel();
         _packageInstallerCallback?.Dispose();
         _packageInstallerCallback = null;
     }
@@ -112,6 +117,11 @@ public sealed partial class DummyActivity
         var isSystem = intent.GetBooleanExtra("is_system", false);
 
         _manuallyVisibleCopyCommand = null;
+        if (intent.HasExtra(AndroidCommandContract.ExtraSelectedApkId))
+        {
+            await InstallSelectedApkAsync(intent, cancellationToken);
+            return;
+        }
         if (isSystem)
         {
             if (!_isProfileOwner || _policyManager is null || string.IsNullOrWhiteSpace(packageName))

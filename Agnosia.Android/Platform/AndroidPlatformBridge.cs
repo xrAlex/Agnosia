@@ -204,6 +204,9 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         return await _provisioningCoordinator.OpenWorkProfileSettingsAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public Task<OperationResult> InstallWorkApkAsync(CancellationToken cancellationToken = default)
+        => _appCommandCoordinator.InstallWorkApkAsync(cancellationToken);
+
     public Task<OperationResult> CloneAsync(AppSnapshot app, CancellationToken cancellationToken = default)
     {
         return _appCommandCoordinator.CloneAsync(app, forMove: false, cancellationToken);

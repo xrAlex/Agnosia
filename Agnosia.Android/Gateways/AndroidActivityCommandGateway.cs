@@ -195,6 +195,9 @@ internal sealed class AndroidActivityCommandGateway(Func<IAndroidActivityHost> g
                 if (kind == AndroidCommandKind.ConfigureWorkKeyboard)
                     intent.PutExtra(AndroidCommandContract.ExtraKeyboardDeadline,
                         SystemClock.ElapsedRealtime() + (long)DefaultExternalActivityResultTimeout.TotalMilliseconds);
+                if (kind == AndroidCommandKind.InstallPackage && intent.HasExtra(AndroidCommandContract.ExtraSelectedApkId))
+                    intent.PutExtra(AndroidCommandContract.ExtraSelectedApkDeadline,
+                        SystemClock.ElapsedRealtime() + (long)InstallPackageProfileCommandTimeout.TotalMilliseconds);
                 PrepareAuthenticatedCommand(intent, correlationId, kind);
                 AgnosiaUtilities.TransferIntentToProfile(activity, intent);
                 if (kind is AndroidCommandKind.RequestUsageStatsAccess

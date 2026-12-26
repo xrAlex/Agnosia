@@ -136,6 +136,9 @@ public sealed class UnsupportedPlatformBridge : IPlatformBridge
         return ProvisioningFailureTask;
     }
 
+    public Task<OperationResult> InstallWorkApkAsync(CancellationToken cancellationToken = default)
+        => AndroidOnlyFailureTask;
+
     public Task<OperationResult> CloneAsync(AppSnapshot app, CancellationToken cancellationToken = default)
     {
         return AndroidOnlyFailureTask;

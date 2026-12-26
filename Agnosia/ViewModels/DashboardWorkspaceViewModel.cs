@@ -562,6 +562,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     partial void OnSelectedProfileChanged(ProfileKind value)
     {
+        ApkInstallFeedback = null;
         CancelVisibleIconLoads();
         CancelPendingSearchRefresh();
         RefreshVisibleApps();
@@ -1267,6 +1268,25 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 _settingsSaveCoordinator.TryStartQueued();
             }
         }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasApkInstallFeedback))]
+    public partial string? ApkInstallFeedback { get; private set; }
+
+    public bool HasApkInstallFeedback => !string.IsNullOrWhiteSpace(ApkInstallFeedback);
+
+    [RelayCommand]
+    private Task InstallWorkApkAsync()
+    {
+        if (!IsWorkProfileSelected || !WorkProfileAvailable) return Task.CompletedTask;
+        return RunOperationAsync(async () =>
+            {
+                var result = await _appCommandService.InstallWorkApkAsync();
+                if (result.Succeeded && IsWorkProfileSelected) ApkInstallFeedback = result.Message;
+                return result;
+            }, "Приложение установлено в рабочем профиле.", useBusyIndicator: true,
+            refreshOnFailure: true, appFeedback: message => ApkInstallFeedback = message);
     }
 
     internal Task UninstallAsync(AppItemViewModel app) => RunAppOperationAsync(app, snapshot => _appCommandService.UninstallAsync(snapshot), "Deleted");

@@ -4,6 +4,8 @@ namespace Agnosia.Platform;
 
 public interface IAppCommandService
 {
+    Task<OperationResult> InstallWorkApkAsync(CancellationToken cancellationToken = default);
+
     Task<OperationResult> CloneAsync(AppSnapshot app, CancellationToken cancellationToken = default);
 
     Task<OperationResult> CloneForMoveAsync(AppSnapshot app, CancellationToken cancellationToken = default)

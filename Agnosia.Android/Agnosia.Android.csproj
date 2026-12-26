@@ -45,6 +45,7 @@
         <Compile Include="Activities\PackageInstallerFeedback.cs"/>
         <Compile Include="Packages\PackageIdentity.cs"/>
         <Compile Include="Packages\WorkKeyboardPolicy.cs"/>
+        <Compile Include="Packages\WorkApkInstall.cs"/>
         <Compile Include="Packages\PackageInventoryMetadata.cs"/>
         <Compile Include="Packages\LockdownInternetAccessPolicy.cs"/>
         <Compile Include="Packages\PackageInventoryQuery.cs"/>

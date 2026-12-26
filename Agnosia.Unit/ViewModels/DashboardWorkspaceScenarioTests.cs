@@ -8,6 +8,35 @@ namespace Agnosia.Unit.ViewModels;
 
 public sealed class DashboardWorkspaceScenarioTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Apk_picker_only_runs_in_work_tab_and_reports_its_result_without_selecting_an_app(bool success)
+    {
+        var calls = 0;
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            InstallWorkApkHandler = () =>
+            {
+                calls++;
+                return Task.FromResult(new OperationResult(success, "APK result"));
+            }
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        owner.SelectPersonalCommand.Execute(null);
+        await owner.InstallWorkApkCommand.ExecuteAsync(null);
+        Assert.Equal(0, calls);
+        owner.SelectWorkCommand.Execute(null);
+        await owner.InstallWorkApkCommand.ExecuteAsync(null);
+        Assert.Equal(1, calls);
+        Assert.Equal("APK result", owner.ApkInstallFeedback);
+        Assert.Null(owner.SelectedApp);
+        owner.SelectPersonalCommand.Execute(null);
+        Assert.False(owner.HasApkInstallFeedback);
+    }
+
     [Fact]
     public async Task Permission_change_refreshes_risk_without_reopening_details()
     {

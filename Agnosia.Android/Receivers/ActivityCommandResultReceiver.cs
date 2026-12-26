@@ -83,8 +83,15 @@ public sealed class ActivityCommandResultReceiver : BroadcastReceiver
                    data.GetIntExtra(AndroidCommandContract.ResultCommandResultCode, int.MinValue)).Succeeded;
     }
 
-    internal static void Send(Context context, Intent? request, Result resultCode, Intent result)
+    internal static void SignAndSend(Context context, Intent? request, Guid id, AndroidCommandKind kind,
+        Result resultCode, Intent result)
     {
+        result.SetAction(AgnosiaActions.CommandResult);
+        result.PutExtra(AndroidCommandContract.ExtraCommandCorrelationId, id.ToString("D"));
+        result.PutExtra(AndroidCommandContract.ExtraCommandKind, kind.ToString());
+        result.PutExtra(AndroidCommandContract.ResultCommandResultCode, (int)resultCode);
+        if (!string.IsNullOrWhiteSpace(AuthenticationUtility.GetExistingKey())) AuthenticationUtility.SignIntent(result);
+
         var callback = AndroidIntentExtras.ReadPendingIntent(request, AndroidCommandContract.ExtraCommandResultCallback);
         if (callback is null) return;
         try { callback.Send(context, resultCode, result); }

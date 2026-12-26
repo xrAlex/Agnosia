@@ -253,6 +253,11 @@ public sealed class TestPlatformServices :
         return Task.FromResult(DefaultOperationResult);
     }
 
+    public Func<Task<OperationResult>>? InstallWorkApkHandler { get; set; }
+
+    public Task<OperationResult> InstallWorkApkAsync(CancellationToken cancellationToken = default)
+        => InstallWorkApkHandler?.Invoke() ?? Task.FromResult(DefaultOperationResult);
+
     public Task<OperationResult> CloneAsync(AppSnapshot app, CancellationToken cancellationToken = default)
     {
         AppCommandCalls.Add("Clone");

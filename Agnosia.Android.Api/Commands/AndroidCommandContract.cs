@@ -21,6 +21,9 @@ public static class AndroidCommandContract
     public const string ExtraSplitApks = "split_apks";
     public const string ExtraReuseExistingWorkCopy = "reuse_existing_work_copy";
     public const string ExtraSourceVersionCode = "source_version_code";
+    public const string ExtraSelectedApkId = "selected_apk_id";
+    public const string ExtraSelectedApkDeadline = "selected_apk_deadline_elapsed_ms";
+    public const string ExtraSourceVersionName = "source_version_name";
     public const string ExtraShowAll = "show_all";
     public const string ExtraPreferenceName = "name";
     public const string ExtraPreferenceBoolean = "boolean";

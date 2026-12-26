@@ -156,13 +156,6 @@ public sealed partial class DummyActivity
         }
     }
 
-    private static void TrySignResult(Intent result)
-    {
-        if (string.IsNullOrWhiteSpace(AuthenticationUtility.GetExistingKey())) return;
-
-        AuthenticationUtility.SignIntent(result);
-    }
-
     private void RunAction(
         Func<CancellationToken, Task> action,
         string fallbackErrorMessage)

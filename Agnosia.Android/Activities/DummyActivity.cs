@@ -103,6 +103,8 @@ public sealed partial class DummyActivity : Activity
                 $"Command activity destroyed with pending installer. correlationId={_commandCorrelationId}, operationId={_packageInstallerOperationId}, finishing={IsFinishing}.");
         _destroyCancellation.Cancel();
         CloseFileShuttleConnections();
+        if (!_finishRequested && Intent?.HasExtra(AndroidCommandContract.ExtraSelectedApkId) == true)
+            _preserveSelectedApkCallback = true;
         ReleasePackageInstallerCallback();
         _destroyCancellation.Dispose();
         base.OnDestroy();
@@ -237,7 +239,7 @@ public sealed partial class DummyActivity : Activity
                 var hideError = isSystem
                     ? null
                     : await Task.Run(
-                        () => TryHidePackageAfterInstallAsync(admin, packageName, cancellationToken),
+                        () => TryHidePackageAfterInstallAsync(_policyManager, admin, packageName, cancellationToken),
                         cancellationToken).ConfigureAwait(false);
                 var preHideSucceeded = hideError is null;
                 if (preHideSucceeded)
@@ -432,18 +434,19 @@ public sealed partial class DummyActivity : Activity
         }
     }
 
-    private async Task<string?> TryHidePackageAfterInstallAsync(
+    private static async Task<string?> TryHidePackageAfterInstallAsync(
+        DevicePolicyManager? manager,
         ComponentName admin,
         string packageName,
         CancellationToken cancellationToken)
     {
-        if (_policyManager is null) return $"Android не смог скрыть {packageName} после установки.";
+        if (manager is null) return $"Android не смог скрыть {packageName} после установки.";
 
         var deadline = DateTimeOffset.UtcNow + HideAfterInstallRetryTimeout;
         var attempt = 1;
         while (true)
         {
-            if (AndroidPolicyApi.TrySetApplicationHidden(_policyManager, admin, packageName, true, LogTag,
+            if (AndroidPolicyApi.TrySetApplicationHidden(manager, admin, packageName, true, LogTag,
                     out var hideError))
             {
                 if (attempt > 1)
