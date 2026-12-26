@@ -1548,7 +1548,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 OnboardingStep = OnboardingStep.WorkProfile;
             }
 
-            ApplyLoadedSettings(snapshot.Settings, settingsVersion);
+            ApplyLoadedSettings(snapshot, settingsVersion);
 
             LastRefreshedAt = DateTimeOffset.Now;
 

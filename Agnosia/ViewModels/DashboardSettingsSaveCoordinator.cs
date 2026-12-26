@@ -5,6 +5,14 @@ using Avalonia.Threading;
 
 namespace Agnosia.ViewModels;
 
+internal enum SettingsSaveStatus
+{
+    Starting,
+    Succeeded,
+    SynchronizationPending,
+    Failed
+}
+
 internal sealed class DashboardSettingsSaveCoordinator
 {
     private readonly ISettingsPlatformService _settingsService;
@@ -14,7 +22,7 @@ internal sealed class DashboardSettingsSaveCoordinator
     private readonly Func<DashboardSection> _getSelectedSection;
     private readonly Func<AppSettingsSnapshot> _captureSettings;
     private readonly Func<Task> _refreshAsync;
-    private readonly Action<bool, string?> _setStatus;
+    private readonly Action<SettingsSaveStatus, string?> _setStatus;
     private readonly Func<Exception, string, string> _resolveExceptionMessage;
     private bool _isProcessing;
     private bool _hasPendingSave;
@@ -40,7 +48,7 @@ internal sealed class DashboardSettingsSaveCoordinator
         Func<DashboardSection> getSelectedSection,
         Func<AppSettingsSnapshot> captureSettings,
         Func<Task> refreshAsync,
-        Action<bool, string?> setStatus,
+        Action<SettingsSaveStatus, string?> setStatus,
         Func<Exception, string, string> resolveExceptionMessage,
         Func<Exception, string, Task> reportErrorOnUiThreadAsync,
         Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
@@ -124,13 +132,16 @@ internal sealed class DashboardSettingsSaveCoordinator
                 _hasPendingSave = false;
                 var saveVersion = _saveVersion;
                 var settings = _captureSettings();
-                _setStatus(false, null);
+                _setStatus(SettingsSaveStatus.Starting, null);
 
                 try
                 {
                     var (savedLocally, result) = await _settingsService.SaveDashboardSettingsAsync(settings);
+                    var status = result.Succeeded
+                        ? SettingsSaveStatus.Succeeded
+                        : savedLocally ? SettingsSaveStatus.SynchronizationPending : SettingsSaveStatus.Failed;
                     _setStatus(
-                        !result.Succeeded,
+                        status,
                         result.Succeeded
                             ? null
                             : string.IsNullOrWhiteSpace(result.Message)
@@ -145,7 +156,7 @@ internal sealed class DashboardSettingsSaveCoordinator
                 }
                 catch (Exception exception)
                 {
-                    _setStatus(true, _resolveExceptionMessage(exception, "SettingsSaveFailed"));
+                    _setStatus(SettingsSaveStatus.Failed, _resolveExceptionMessage(exception, "SettingsSaveFailed"));
                 }
                 finally
                 {
@@ -155,7 +166,7 @@ internal sealed class DashboardSettingsSaveCoordinator
         }
         catch (Exception exception)
         {
-            _setStatus(true, _resolveExceptionMessage(exception, "SettingsQueueFailed"));
+            _setStatus(SettingsSaveStatus.Failed, _resolveExceptionMessage(exception, "SettingsQueueFailed"));
         }
         finally
         {

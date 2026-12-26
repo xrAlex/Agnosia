@@ -86,10 +86,12 @@ internal sealed class AndroidDashboardReader(AndroidActivityCommandGateway comma
         SynchronizeStorageWithResolvedState(workProfileState);
 
         var workProfileAvailable = workProfileState == WorkProfileStateKind.Available;
+        var settingsSynchronized = false;
         if (workProfileAvailable)
         {
             var syncResult = await ServiceRegistry.GetRequiredService<SettingsManager>()
                 .RetryPendingAsync(cancellationToken).ConfigureAwait(false);
+            settingsSynchronized = syncResult.Succeeded;
             if (!syncResult.Succeeded) statusMessage = syncResult.Message;
         }
         var hasSetup = workProfileState == WorkProfileStateKind.Available
@@ -115,7 +117,10 @@ internal sealed class AndroidDashboardReader(AndroidActivityCommandGateway comma
             [],
             [],
             settings,
-            statusMessage);
+            statusMessage)
+        {
+            WorkProfileSettingsSynchronized = settingsSynchronized
+        };
     }
 
     public async Task<DashboardAppInventorySnapshot> LoadAppInventoryAsync(

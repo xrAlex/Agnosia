@@ -13,6 +13,8 @@ public sealed record DashboardSnapshot(
     AppSettingsSnapshot Settings,
     string StatusMessage = "")
 {
+    public bool WorkProfileSettingsSynchronized { get; init; }
+
     public static DashboardSnapshot Unsupported { get; } =
         new(
             false,

@@ -415,7 +415,8 @@ public sealed class DashboardSettingsSaveCoordinatorTests
             getSelectedSection ?? (() => DashboardSection.Settings),
             captureSettings ?? (() => AppSettingsSnapshot.Default),
             refreshAsync ?? (() => Task.CompletedTask),
-            (isError, message) => setStatus?.Invoke((isError, message)),
+            (status, message) => setStatus?.Invoke((
+                status is SettingsSaveStatus.Failed or SettingsSaveStatus.SynchronizationPending, message)),
             resolveExceptionMessage ?? ((_, fallback) => fallback),
             (_, _) => Task.CompletedTask);
     }

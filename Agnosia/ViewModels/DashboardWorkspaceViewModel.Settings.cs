@@ -1,10 +1,19 @@
 using Agnosia.Infrastructure;
 using Agnosia.Models;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Agnosia.ViewModels;
 
 public partial class DashboardWorkspaceViewModel
 {
+    private bool _settingsSyncPending;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSettingsSaveError))]
+    public partial string SettingsSaveErrorMessage { get; private set; } = string.Empty;
+
+    public bool HasSettingsSaveError => SettingsSaveErrorMessage.Length > 0;
+
     partial void OnSelectedThemeChanged(AppThemeKind value)
     {
         if (!_isApplyingSnapshot) AppThemeManager.Apply(value);
@@ -68,8 +77,18 @@ public partial class DashboardWorkspaceViewModel
             SelectedCommandTransport);
     }
 
-    private void ApplyLoadedSettings(AppSettingsSnapshot settings, int versionAtRead)
+    private void ApplyLoadedSettings(DashboardSnapshot snapshot, int versionAtRead)
     {
+        var settings = snapshot.Settings;
+        // Only a confirmed retry that started after this save can dismiss a sync warning.
+        // A refresh cannot repair a failed local write.
+        if (_settingsSyncPending && snapshot.WorkProfileSettingsSynchronized
+            && versionAtRead == _settingsSaveCoordinator.CompletedVersion)
+        {
+            _settingsSyncPending = false;
+            SettingsSaveErrorMessage = string.Empty;
+        }
+
         // A module may independently change a different field while a user edit is queued.
         bool CanApply(string property) => _settingsSaveCoordinator.CanApply(property, versionAtRead);
 
@@ -117,9 +136,22 @@ public partial class DashboardWorkspaceViewModel
         ];
     }
 
-    private void SetSettingsSaveStatus(bool isError, string? message)
+    private void SetSettingsSaveStatus(SettingsSaveStatus status, string? message)
     {
-        StatusIsError = isError;
+        StatusIsError = status is SettingsSaveStatus.Failed or SettingsSaveStatus.SynchronizationPending;
         if (!string.IsNullOrWhiteSpace(message)) StatusMessage = message;
+        if (status == SettingsSaveStatus.Starting) return;
+
+        _settingsSyncPending = status == SettingsSaveStatus.SynchronizationPending;
+        if (status == SettingsSaveStatus.Succeeded)
+            SettingsSaveErrorMessage = string.Empty;
+        else
+            SettingsSaveErrorMessage = message switch
+            {
+                "SettingsApplyFailed" => "Не удалось применить настройки.",
+                "SettingsSaveFailed" => "Не удалось сохранить настройки.",
+                "SettingsQueueFailed" => "Не удалось обработать очередь сохранения настроек.",
+                _ => message ?? "Не удалось сохранить настройки."
+            };
     }
 }
