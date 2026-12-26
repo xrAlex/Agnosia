@@ -38,22 +38,21 @@ public sealed class LockdownVpnService : VpnService
     private const string TransientNotificationChannelDescription =
         "Временное отключение стороннего VPN перед запуском рабочего приложения";
 
-    private const string StartServiceFailureMessage = "Agnosia не смог запустить временную VPN-службу.";
+    private const string ExtraDisconnectId = "agnosia.extra.TRANSIENT_VPN_DISCONNECT_ID";
 
     private static readonly TimeSpan TransientEstablishHoldTime = TimeSpan.FromMilliseconds(350);
     private static readonly TimeSpan TransientPostCloseDelay = TimeSpan.FromMilliseconds(120);
-    private static readonly Lock TransientSync = new();
-    private static TaskCompletionSource<OperationResult>? _transientPendingCompletion;
+    private static readonly TransientVpnDisconnect Disconnect = new(TimeSpan.FromSeconds(15));
 
     private readonly Lock _sync = new();
     private ParcelFileDescriptor? _vpnInterface;
-    private bool _transientDisconnectActive;
-    private bool _transientDisconnectCompleted;
+    private volatile TransientVpnDisconnect.Request? _transientRequest;
 
     public static Task<OperationResult> DisconnectPreparedVpnAsync(
         Context context,
         CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         AgnosiaRuntime.Initialize(context);
         Intent? prepareIntent;
         try
@@ -71,7 +70,7 @@ public sealed class LockdownVpnService : VpnService
             return Task.FromResult(OperationResult.Failure("Android еще не выдал Agnosia управление VPN."));
         }
 
-        return StartTransientDisconnectServiceAsync(context, cancellationToken);
+        return Disconnect.RunAsync(id => StartTransientDisconnectService(context, id), cancellationToken);
     }
 
     public static void StartOrRefresh(Context context)
@@ -88,46 +87,21 @@ public sealed class LockdownVpnService : VpnService
         }
     }
 
-    private static async Task<OperationResult> StartTransientDisconnectServiceAsync(
-        Context context,
-        CancellationToken cancellationToken)
+    private static bool StartTransientDisconnectService(Context context, string id)
     {
-        Task<OperationResult> completionTask;
-        var shouldStartService = false;
-        lock (TransientSync)
-        {
-            if (_transientPendingCompletion is not null && !_transientPendingCompletion.Task.IsCompleted)
-            {
-                completionTask = _transientPendingCompletion.Task;
-            }
-            else
-            {
-                _transientPendingCompletion =
-                    new TaskCompletionSource<OperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-                completionTask = _transientPendingCompletion.Task;
-                shouldStartService = true;
-            }
-        }
-
-        if (!shouldStartService) return await completionTask.ConfigureAwait(false);
-
         var intent = new Intent(context, typeof(LockdownVpnService));
         intent.SetAction(ActionDisconnect);
+        intent.PutExtra(ExtraDisconnectId, id);
 
         try
         {
-            context.StartForegroundService(intent);
+            return context.StartForegroundService(intent) is not null;
         }
         catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception))
         {
-            var failure = OperationResult.Failure(StartServiceFailureMessage);
-            CompleteTransientPending(failure);
             Log.Error(TransientLogTag, $"Failed to request transient VPN service start: {exception}");
-            return failure;
+            return false;
         }
-
-        await using var registration = cancellationToken.Register(static _ => CancelTransientPending(), null);
-        return await completionTask.ConfigureAwait(false);
     }
 
     public static void Stop(Context context)
@@ -152,26 +126,30 @@ public sealed class LockdownVpnService : VpnService
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
     {
-        if (string.Equals(intent?.Action, ActionDisconnect, StringComparison.Ordinal))
+        if (intent is { Action: ActionDisconnect })
         {
+            var request = Disconnect.TryClaim(intent.GetStringExtra(ExtraDisconnectId));
             try
             {
-                _transientDisconnectActive = true;
-                _transientDisconnectCompleted = false;
+                if (request is not null) _transientRequest = request;
+                // Android still expects foreground promotion if a queued start arrives after its timeout.
                 StartTransientForegroundServiceNotification();
-                _ = Task.Run(() => RunTransientDisconnectAsync(startId));
+                if (request is null)
+                    StopSelf(startId);
+                else
+                    _ = Task.Run(() => RunTransientDisconnectAsync(request, startId));
             }
             catch (Exception exception)
             {
                 Log.Error(TransientLogTag, $"Failed to start transient VPN service: {exception}");
-                CompleteTransient(OperationResult.Failure(StartServiceFailureMessage));
+                request?.Complete(OperationResult.Failure(TransientVpnDisconnect.StartFailureMessage));
                 StopSelf(startId);
             }
 
             return StartCommandResult.NotSticky;
         }
 
-        _transientDisconnectActive = false;
+        _transientRequest = null;
         if (string.Equals(intent?.Action, ActionStop, StringComparison.Ordinal)
             || !LockdownSettingsStore.IsEnabled())
         {
@@ -197,9 +175,9 @@ public sealed class LockdownVpnService : VpnService
     public override void OnRevoke()
     {
         base.OnRevoke();
-        if (_transientDisconnectActive)
+        if (_transientRequest is { } request)
         {
-            CompleteTransient(OperationResult.Failure("Android отозвал временное VPN-подключение Agnosia."));
+            request.Revoke();
             StopSelf();
             return;
         }
@@ -211,6 +189,7 @@ public sealed class LockdownVpnService : VpnService
 
     public override void OnDestroy()
     {
+        _transientRequest?.Revoke();
         CloseVpnInterface();
         StopForeground(StopForegroundFlags.Remove);
         base.OnDestroy();
@@ -223,33 +202,42 @@ public sealed class LockdownVpnService : VpnService
             : null;
     }
 
-    private async Task RunTransientDisconnectAsync(int startId)
+    private async Task RunTransientDisconnectAsync(TransientVpnDisconnect.Request request, int startId)
     {
+        var result = OperationResult.Failure("Agnosia не смог автоматически отключить активный VPN.");
         try
         {
+            if (request.Revoked) return;
             Log.Info(TransientLogTag, "Starting transient VPN to clear the active connection.");
 
-            _vpnInterface = CreateEphemeralInterface();
-            if (_vpnInterface is null)
+            using (var vpn = CreateEphemeralInterface())
             {
-                CompleteTransient(OperationResult.Failure("Android не разрешил создать временный VPN-интерфейс."));
-                return;
+                if (vpn is null)
+                {
+                    result = OperationResult.Failure("Android не разрешил создать временный VPN-интерфейс.");
+                    return;
+                }
+
+                try
+                {
+                    await Task.Delay(TransientEstablishHoldTime).ConfigureAwait(false);
+                }
+                finally
+                {
+                    vpn.Close();
+                }
             }
 
-            await Task.Delay(TransientEstablishHoldTime).ConfigureAwait(false);
-
-            CloseVpnInterface();
-
             await Task.Delay(TransientPostCloseDelay).ConfigureAwait(false);
-            CompleteTransient(OperationResult.Success("VPN отключен."));
+            result = OperationResult.Success("VPN отключен.");
         }
         catch (Exception exception)
         {
             Log.Error(TransientLogTag, $"Failed to take over VPN temporarily: {exception}");
-            CompleteTransient(OperationResult.Failure("Agnosia не смог автоматически отключить активный VPN."));
         }
         finally
         {
+            request.Complete(result);
             StopSelf(startId);
         }
     }
@@ -368,35 +356,5 @@ public sealed class LockdownVpnService : VpnService
         }
 
         StartForeground(TransientNotificationId, notification);
-    }
-
-    private void CompleteTransient(OperationResult result)
-    {
-        lock (TransientSync)
-        {
-            if (_transientDisconnectCompleted) return;
-
-            _transientDisconnectCompleted = true;
-            _transientPendingCompletion?.TrySetResult(result);
-            _transientPendingCompletion = null;
-        }
-    }
-
-    private static void CompleteTransientPending(OperationResult result)
-    {
-        lock (TransientSync)
-        {
-            _transientPendingCompletion?.TrySetResult(result);
-            _transientPendingCompletion = null;
-        }
-    }
-
-    private static void CancelTransientPending()
-    {
-        lock (TransientSync)
-        {
-            _transientPendingCompletion?.TrySetCanceled();
-            _transientPendingCompletion = null;
-        }
     }
 }
