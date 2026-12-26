@@ -43,6 +43,11 @@
                            MaxLines="0"
                            IsVisible="{Binding HasLogClearError}"
                            Text="{Binding LogClearErrorMessage}" />
+                <TextBlock Classes="header-status"
+                           Classes.error="{Binding IsLogCopyError}"
+                           MaxLines="0"
+                           IsVisible="{Binding HasLogCopyMessage}"
+                           Text="{Binding LogCopyMessage}" />
             </StackPanel>
 
             <Button AutomationProperties.Name="Закрыть" Grid.Column="1"

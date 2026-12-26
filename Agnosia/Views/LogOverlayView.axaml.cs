@@ -16,24 +16,7 @@ public partial class LogOverlayView : UserControl
     {
         if (DataContext is not DashboardWorkspaceViewModel viewModel) return;
 
-        var topLevel = TopLevel.GetTopLevel(this);
-        if (topLevel?.Clipboard is null)
-        {
-            viewModel.StatusIsError = true;
-            viewModel.StatusMessage = "Буфер обмена недоступен.";
-            return;
-        }
-
-        try
-        {
-            await topLevel.Clipboard.SetTextAsync(viewModel.LogOutputWithDeviceInfo);
-            viewModel.StatusIsError = false;
-            viewModel.StatusMessage = "Журнал скопирован в буфер обмена.";
-        }
-        catch (Exception)
-        {
-            viewModel.StatusIsError = true;
-            viewModel.StatusMessage = "Не удалось скопировать журнал.";
-        }
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        await viewModel.CopyLogsAsync(clipboard is null ? null : text => clipboard.SetTextAsync(text));
     }
 }

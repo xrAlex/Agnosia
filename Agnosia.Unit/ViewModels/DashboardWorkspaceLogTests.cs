@@ -10,6 +10,60 @@ namespace Agnosia.Unit.ViewModels;
 public sealed class DashboardWorkspaceLogTests
 {
     [Fact]
+    public async Task Copy_feedback_shows_the_latest_result_and_clears_on_reopen()
+    {
+        var owner = TestWorkspaceFactory.Create(new TestPlatformServices { RecentLogs = [OldEntry()] });
+        owner.LoggingEnabled = true;
+        await owner.OpenLogsCommand.ExecuteAsync(null);
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstCopy = owner.CopyLogsAsync(_ => pending.Task);
+        await owner.CopyLogsAsync(_ => throw new IOException("private path"));
+
+        Assert.True(owner.IsLogCopyError);
+        Assert.True(owner.HasLogCopyMessage);
+        Assert.DoesNotContain("private path", owner.LogCopyMessage);
+        pending.SetResult();
+        await firstCopy;
+        Assert.True(owner.IsLogCopyError);
+
+        string? copied = null;
+        await owner.CopyLogsAsync(text => { copied = text; return Task.CompletedTask; });
+        Assert.Equal(owner.LogOutputWithDeviceInfo, copied);
+        Assert.False(owner.IsLogCopyError);
+        Assert.True(owner.HasLogCopyMessage);
+
+        owner.CloseLogsCommand.Execute(null);
+        await owner.OpenLogsCommand.ExecuteAsync(null);
+        Assert.False(owner.HasLogCopyMessage);
+    }
+
+    [Fact]
+    public async Task Copy_completion_after_clear_or_reopen_does_not_show_stale_feedback()
+    {
+        var owner = TestWorkspaceFactory.Create(new TestPlatformServices());
+        owner.LoggingEnabled = true;
+        await owner.OpenLogsCommand.ExecuteAsync(null);
+        var pending = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var copying = owner.CopyLogsAsync(_ => pending.Task);
+        await ClearAsync(owner);
+        pending.SetException(new IOException());
+        await copying;
+        Assert.False(owner.HasLogCopyMessage);
+
+        var afterClose = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        copying = owner.CopyLogsAsync(_ => afterClose.Task);
+        owner.CloseLogsCommand.Execute(null);
+        await owner.OpenLogsCommand.ExecuteAsync(null);
+        afterClose.SetResult();
+        await copying;
+        Assert.False(owner.HasLogCopyMessage);
+
+        await owner.CopyLogsAsync(null);
+        Assert.True(owner.IsLogCopyError);
+        Assert.True(owner.HasLogCopyMessage);
+    }
+
+    [Fact]
     public async Task Closing_logs_during_read_does_not_reopen_the_window()
     {
         var read = new TaskCompletionSource<IReadOnlyList<AppLogEntry>>(TaskCreationOptions.RunContinuationsAsynchronously);

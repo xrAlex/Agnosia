@@ -9,7 +9,17 @@ public partial class DashboardWorkspaceViewModel
 {
     private int _logGeneration;
     private int _latestLogRead;
+    private int _logCopyRequest;
     private bool _clearingLogs;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLogCopyMessage))]
+    public partial string LogCopyMessage { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsLogCopyError { get; private set; }
+
+    public bool HasLogCopyMessage => LogCopyMessage.Length > 0;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLogLoadError))]
@@ -26,6 +36,7 @@ public partial class DashboardWorkspaceViewModel
     partial void OnIsLogWindowOpenChanged(bool value)
     {
         _logGeneration++;
+        ResetLogCopyFeedback();
         LogClearErrorMessage = string.Empty;
         LogLoadErrorMessage = string.Empty;
     }
@@ -43,11 +54,49 @@ public partial class DashboardWorkspaceViewModel
     [RelayCommand]
     private void CloseLogs() => IsLogWindowOpen = false;
 
+    internal async Task CopyLogsAsync(Func<string, Task>? copy)
+    {
+        if (!IsLogWindowOpen) return;
+        ResetLogCopyFeedback();
+        var request = _logCopyRequest;
+        if (copy is null)
+        {
+            IsLogCopyError = true;
+            LogCopyMessage = "Буфер обмена недоступен.";
+            return;
+        }
+
+        bool failed;
+        try
+        {
+            await copy(LogOutputWithDeviceInfo);
+            failed = false;
+        }
+        catch (Exception)
+        {
+            failed = true;
+        }
+
+        if (!IsLogWindowOpen || request != _logCopyRequest) return;
+        IsLogCopyError = failed;
+        LogCopyMessage = failed
+            ? "Не удалось скопировать журнал."
+            : "Журнал скопирован в буфер обмена.";
+    }
+
+    private void ResetLogCopyFeedback()
+    {
+        _logCopyRequest++;
+        LogCopyMessage = string.Empty;
+        IsLogCopyError = false;
+    }
+
     [RelayCommand]
     private async Task ClearLogsAsync()
     {
         const string fallback = "Не удалось полностью очистить журнал. Повторите попытку, когда рабочий профиль доступен.";
         _clearingLogs = true;
+        ResetLogCopyFeedback();
         LogClearErrorMessage = string.Empty;
         LogLoadErrorMessage = string.Empty;
         ClearDisplayedLogs();
