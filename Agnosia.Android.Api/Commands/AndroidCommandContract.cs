@@ -12,6 +12,10 @@ public static class AndroidCommandContract
     public const string ExtraRevokeWithoutPolicy = "revoke_without_policy";
     public const string ExtraOpenAppDetailsSettings = "open_app_details_settings";
     public const string ExtraIsSystem = "is_system";
+    public const string ExtraInputMethodId = "input_method_id";
+    public const string ExtraKeyboardSetup = "keyboard_setup";
+    public const string ExtraKeyboardDeadline = "keyboard_deadline_elapsed_ms";
+    public const string ResultKeyboardInstallNeeded = "keyboard_install_needed";
     public const string ExtraLaunchWithoutIsolation = "launch_without_isolation";
     public const string ExtraApk = "apk";
     public const string ExtraSplitApks = "split_apks";

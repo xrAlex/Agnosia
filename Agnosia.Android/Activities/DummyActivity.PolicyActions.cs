@@ -80,8 +80,14 @@ public sealed partial class DummyActivity
             .Create(this, this, envelope, AndroidCommandTransportKind.Activity, "dummy-activity");
         var result = await ServiceRegistry.GetRequiredService<AndroidCommandHandlerExecutor>()
             .ExecuteAsync(envelope, context, cancellationToken).ConfigureAwait(false);
-        if (result.Succeeded) FinishWithSuccessMessage(result.Message);
-        else FinishWithError(result.Message, result.ErrorCode);
+        if (!result.Succeeded)
+        {
+            FinishWithError(result.Message, result.ErrorCode);
+            return;
+        }
+        var data = CreateCommandResultIntent(envelope.Kind, result.PayloadJson, result.Diagnostics, Intent);
+        data.PutExtra(AndroidCommandContract.ResultMessage, result.Message);
+        FinishWithResult(Result.Ok, data);
     }
 
     private async Task ActionRevokeRuntimePermissionsAsync(CancellationToken cancellationToken)

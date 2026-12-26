@@ -7,7 +7,7 @@ using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
 
 namespace Agnosia.Android.Commands;
 
-internal sealed class AndroidAppCommandCoordinator(
+internal sealed partial class AndroidAppCommandCoordinator(
     AndroidActivityCommandGateway commandRunner,
     AndroidPermissionCoordinator permissionCoordinator,
     AndroidCommandCenter commandCenter,
@@ -93,6 +93,9 @@ internal sealed class AndroidAppCommandCoordinator(
         if (!result.Succeeded || app.Profile != ProfileKind.Personal) return result;
 
         AndroidKnownWorkPackages.Remember(app.PackageName);
+        var keyboard = await ReadPersonalKeyboardAsync(app.PackageName, cancellationToken).ConfigureAwait(false);
+        if (keyboard is not null)
+            return await PrepareCopiedKeyboardAsync(keyboard.Id, cancellationToken).ConfigureAwait(false);
         if (keepVisible) return result;
 
         var freezeResult = await HideClonedWorkAppAsync(
@@ -156,6 +159,35 @@ internal sealed class AndroidAppCommandCoordinator(
             return OperationResult.Failure(
                 "Проверка рабочей копии доступна только для приложения личного профиля.");
 
+        var keyboard = await ReadPersonalKeyboardAsync(app.PackageName, cancellationToken).ConfigureAwait(false);
+        OperationResult verified;
+        if (keyboard is not null)
+        {
+            var check = await RunKeyboardSetupAsync(KeyboardSetup.VerifyMove, keyboard.Id, cancellationToken)
+                .ConfigureAwait(false);
+            verified = AndroidActivityResultApi.ToVoidOperationResult(check, "Рабочая клавиатура доступна.");
+        }
+        else
+        {
+            verified = await VerifyWorkPackageStateAsync(app, cancellationToken).ConfigureAwait(false);
+        }
+        if (!verified.Succeeded) return verified;
+
+        // The current input method may be absent from Android's list of text keyboards.
+        // Re-check after either cross-profile operation, just before allowing removal.
+        var personal = await Task.Run(() => AndroidKeyboardApi.Read(commandRunner.CurrentActivity), cancellationToken)
+            .ConfigureAwait(false);
+        if (personal is null || personal.ForPackage(app.PackageName)?.Id != keyboard?.Id)
+            return OperationResult.Failure(
+                "Не удалось проверить, какая клавиатура используется. Личная копия сохранена.");
+        return personal.IsSelectedPackage(app.PackageName)
+            ? OperationResult.Failure(
+                "Рабочая копия готова. Личная клавиатура оставлена, потому что сейчас используется для ввода.")
+            : verified;
+    }
+
+    private async Task<OperationResult> VerifyWorkPackageStateAsync(AppSnapshot app, CancellationToken cancellationToken)
+    {
         var envelope = new AndroidCommandEnvelope(
             Guid.NewGuid(),
             AndroidCommandKind.QueryPackageState,
@@ -190,12 +222,13 @@ internal sealed class AndroidAppCommandCoordinator(
                 return new OperationResult(shortcutResult.Succeeded, shortcutResult.Message);
         }
 
-        var hideResult = await AndroidProfileCommandGateway.SetPackageHiddenInWorkProfileAsync(
-            commandRunner,
+        var (hideResult, keyboardId) = await AndroidProfileCommandGateway.SetPackageHiddenInWorkProfileAsync(
             app.PackageName,
             hidden,
             hidden ? "Приложение скрыто." : "Приложение восстановлено.",
             cancellationToken).ConfigureAwait(false);
+        if (keyboardId is not null)
+            return await PrepareCopiedKeyboardAsync(keyboardId, cancellationToken).ConfigureAwait(false);
         return hideResult.Succeeded || shortcutResult is null
             ? hideResult
             : OperationResult.Failure(FormatShortcutCreatedButHideFailed(shortcutResult, hideResult.Message));
@@ -218,8 +251,7 @@ internal sealed class AndroidAppCommandCoordinator(
             .ConfigureAwait(false);
         if (!shortcutResult.Succeeded) return new OperationResult(false, shortcutResult.Message);
 
-        var hideResult = await AndroidProfileCommandGateway.SetPackageHiddenInWorkProfileAsync(
-            commandRunner,
+        var (hideResult, _) = await AndroidProfileCommandGateway.SetPackageHiddenInWorkProfileAsync(
             app.PackageName,
             true,
             "Приложение скрыто.",
@@ -229,22 +261,20 @@ internal sealed class AndroidAppCommandCoordinator(
             : OperationResult.Failure(FormatShortcutCreatedButHideFailed(shortcutResult, hideResult.Message));
     }
 
-    public Task<OperationResult> ForceFreezeAsync(AppSnapshot app, CancellationToken cancellationToken)
+    public async Task<OperationResult> ForceFreezeAsync(AppSnapshot app, CancellationToken cancellationToken)
     {
         if (app.Profile != ProfileKind.Work)
-            return Task.FromResult(
-                OperationResult.Failure("Политика устройства может скрывать только приложения рабочего профиля."));
+            return OperationResult.Failure("Политика устройства может скрывать только приложения рабочего профиля.");
 
         if (app.IsSystem)
-            return Task.FromResult(
-                OperationResult.Success("Системные приложения рабочего профиля не замораживаются Agnosia."));
+            return OperationResult.Success("Системные приложения рабочего профиля не замораживаются Agnosia.");
 
-        return AndroidProfileCommandGateway.SetPackageHiddenInWorkProfileAsync(
-            commandRunner,
+        var (result, _) = await AndroidProfileCommandGateway.SetPackageHiddenInWorkProfileAsync(
             app.PackageName,
             true,
             "Приложение скрыто.",
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     public async Task<OperationResult> CreateShortcutAsync(

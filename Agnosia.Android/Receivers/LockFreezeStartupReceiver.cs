@@ -45,6 +45,16 @@ public sealed class LockFreezeStartupReceiver : BroadcastReceiver
             // Like an update, it can leave a same-boot session without its foreground service.
             if (action is Intent.ActionMyPackageReplaced or Intent.ActionBootCompleted)
                 HiddenAppSessionMonitorService.ResumeMonitoringOnStartup(context);
+            if (action == Intent.ActionBootCompleted)
+            {
+                var pending = GoAsync();
+                var app = context.ApplicationContext ?? context;
+                _ = Task.Run(async () =>
+                {
+                    try { await WorkKeyboardRecovery.RestoreAfterBootAsync(app).ConfigureAwait(false); }
+                    finally { pending?.Finish(); }
+                });
+            }
         }
         catch (Exception exception)
         {

@@ -42,6 +42,7 @@ internal static class AndroidStartup
 
     public static void EnforceWorkProfilePolicies(Context context, bool enableLauncher = false)
     {
+        WorkKeyboardRecovery.WatchShutdown(context);
         AgnosiaUtilities.EnforceWorkProfilePolicies(
             context,
             typeof(AgnosiaDeviceAdminReceiver),

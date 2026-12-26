@@ -35,5 +35,6 @@ internal enum AndroidCommandKind
     PackageInstallerCallback,
     ClearLogs,
     ConnectCommandProvider,
-    QueryAppPermissions
+    QueryAppPermissions,
+    ConfigureWorkKeyboard
 }

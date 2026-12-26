@@ -1279,6 +1279,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             snapshot => _appCommandService.SetFrozenAsync(snapshot, hidden),
             app.IsAgnosiaManaged ? "Restored" : "Hidden",
             refreshOnSuccess: false,
+            // An optional keyboard prompt can be canceled after Android has already restored the app.
+            refreshOnFailure: !hidden,
             updateLocalSnapshot: snapshot => snapshot with { IsHidden = hidden, IsIsolationEnabled = hidden });
     }
 

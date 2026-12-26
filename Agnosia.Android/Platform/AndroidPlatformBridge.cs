@@ -128,9 +128,14 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         return _settingsCoordinator.LoadOnboardingCompletedAsync(cancellationToken);
     }
 
-    public Task<OperationResult> CompleteOnboardingAsync(CancellationToken cancellationToken = default)
+    public async Task<OperationResult> CompleteOnboardingAsync(CancellationToken cancellationToken = default)
     {
-        return _settingsCoordinator.CompleteOnboardingAsync(cancellationToken);
+        var result = await _settingsCoordinator.CompleteOnboardingAsync(cancellationToken).ConfigureAwait(false);
+        // Only the explicit end of setup should bring up another system screen. A canceled
+        // keyboard prompt must not block onboarding or appear on every subsequent refresh.
+        if (result.Succeeded)
+            await _appCommandCoordinator.PrepareInitialKeyboardAsync(cancellationToken).ConfigureAwait(false);
+        return result;
     }
 
     public Task<OperationResult> StartProvisioningAsync(CancellationToken cancellationToken = default)

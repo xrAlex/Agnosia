@@ -84,6 +84,9 @@ public sealed partial class DummyActivity
                 case AgnosiaActions.RequestPackageInstallAccess:
                     ActionRequestPackageInstallAccess();
                     break;
+                case AgnosiaActions.ConfigureWorkKeyboard:
+                    RunAction(ConfigureWorkKeyboardAsync, "Не удалось настроить клавиатуру рабочего профиля.");
+                    break;
                 case AgnosiaActions.QueryAllFilesAccess:
                     RunCommandCenterAction(AndroidCommandKind.QueryPermissions, "Android не смог проверить доступ ко всем файлам.");
                     break;

@@ -176,7 +176,7 @@ public sealed partial class DummyActivity
                 return;
             }
 
-            FinishWithResult(Result.Ok);
+            CompleteSuccessfulRemoval();
             return;
         }
 

@@ -36,6 +36,7 @@ namespace Agnosia.Android.Activities;
     AgnosiaActions.RequestUsageStatsAccess,
     AgnosiaActions.QueryPackageInstallAccess,
     AgnosiaActions.RequestPackageInstallAccess,
+    AgnosiaActions.ConfigureWorkKeyboard,
     AgnosiaActions.QueryAllFilesAccess,
     AgnosiaActions.QueryPackageState,
     AgnosiaActions.QueryAppPermissions,
@@ -126,6 +127,11 @@ public sealed partial class DummyActivity : Activity
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode == KeyboardSettingsRequestCode)
+        {
+            CompleteKeyboardSettings();
+            return;
+        }
         if (requestCode == PackageInstallerUserActionRequestCode)
         {
             HandlePackageInstallerUserActionResult(resultCode);

@@ -93,6 +93,39 @@ public sealed class PrereleaseIsolationRegressionTests
     }
 
     [Fact]
+    public async Task Canceling_keyboard_setup_after_restore_keeps_the_card_in_sync()
+    {
+        var snapshot = TestSnapshots.App(ProfileKind.Work) with { IsHidden = true, IsIsolationEnabled = true };
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            AppInventory = new DashboardAppInventorySnapshot([], [snapshot])
+        };
+        services.SetFrozenHandler = (_, hidden, _) =>
+        {
+            Assert.False(hidden);
+            services.AppInventory = new DashboardAppInventorySnapshot([], [
+                snapshot with { IsHidden = false, IsIsolationEnabled = false }
+            ]);
+            return Task.FromResult(OperationResult.Failure("Клавиатура не включена."));
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        await workspace.EnsureInitializedAsync();
+        workspace.SelectWorkCommand.Execute(null);
+        await AsyncAssert.EventuallyAsync(() => workspace.VisibleApps.Count == 1, "Work inventory should load.");
+        var app = workspace.VisibleApps[0];
+        workspace.OpenAppControl(app);
+
+        await app.ToggleFrozenCommand.ExecuteAsync(null);
+
+        Assert.Same(app, workspace.SelectedApp);
+        Assert.False(app.IsHidden);
+        Assert.False(app.IsAgnosiaManaged);
+        Assert.True(workspace.StatusIsError);
+        Assert.Equal("Клавиатура не включена.", workspace.StatusMessage);
+    }
+
+    [Fact]
     public async Task Freeze_callback_updates_open_card_without_replacing_it()
     {
         var services = new TestPlatformServices

@@ -17,6 +17,7 @@ public static class AgnosiaActions
     public const string RequestUsageStatsAccess = "agnosia.action.REQUEST_USAGE_STATS_ACCESS";
     public const string QueryPackageInstallAccess = "agnosia.action.QUERY_PACKAGE_INSTALL_ACCESS";
     public const string RequestPackageInstallAccess = "agnosia.action.REQUEST_PACKAGE_INSTALL_ACCESS";
+    public const string ConfigureWorkKeyboard = "agnosia.action.CONFIGURE_WORK_KEYBOARD";
     public const string QueryAllFilesAccess = "agnosia.action.QUERY_ALL_FILES_ACCESS";
     public const string QueryPackageState = "agnosia.action.QUERY_PACKAGE_STATE";
     public const string QueryAppPermissions = "agnosia.action.QUERY_APP_PERMISSIONS";
@@ -56,6 +57,7 @@ public static class AgnosiaActions
         RequestUsageStatsAccess,
         QueryPackageInstallAccess,
         RequestPackageInstallAccess,
+        ConfigureWorkKeyboard,
         QueryAllFilesAccess,
         QueryPackageState,
         QueryAppPermissions,
@@ -98,6 +100,7 @@ public static class AgnosiaActions
         RequestUsageStatsAccess,
         QueryPackageInstallAccess,
         RequestPackageInstallAccess,
+        ConfigureWorkKeyboard,
         QueryAllFilesAccess,
         QueryPackageState,
         QueryAppPermissions,

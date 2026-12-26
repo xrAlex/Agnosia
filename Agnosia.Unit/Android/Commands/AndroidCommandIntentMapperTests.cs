@@ -17,6 +17,7 @@ public sealed class AndroidCommandIntentMapperTests
         { nameof(AndroidCommandKind.QueryPermissions), AgnosiaActions.QueryPermissions },
         { nameof(AndroidCommandKind.QueryUsageStatsAccess), AgnosiaActions.QueryUsageStatsAccess },
         { nameof(AndroidCommandKind.QueryPackageInstallAccess), AgnosiaActions.QueryPackageInstallAccess },
+        { nameof(AndroidCommandKind.ConfigureWorkKeyboard), "agnosia.action.CONFIGURE_WORK_KEYBOARD" },
         { nameof(AndroidCommandKind.QueryAllFilesAccess), AgnosiaActions.QueryAllFilesAccess },
         { nameof(AndroidCommandKind.QueryPackageState), "agnosia.action.QUERY_PACKAGE_STATE" },
         { nameof(AndroidCommandKind.QueryAppPermissions), AgnosiaActions.QueryAppPermissions }

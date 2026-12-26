@@ -192,6 +192,9 @@ internal sealed class AndroidActivityCommandGateway(Func<IAndroidActivityHost> g
 
             if (useWorkProfile)
             {
+                if (kind == AndroidCommandKind.ConfigureWorkKeyboard)
+                    intent.PutExtra(AndroidCommandContract.ExtraKeyboardDeadline,
+                        SystemClock.ElapsedRealtime() + (long)DefaultExternalActivityResultTimeout.TotalMilliseconds);
                 PrepareAuthenticatedCommand(intent, correlationId, kind);
                 AgnosiaUtilities.TransferIntentToProfile(activity, intent);
                 if (kind is AndroidCommandKind.RequestUsageStatsAccess
@@ -286,7 +289,7 @@ internal sealed class AndroidActivityCommandGateway(Func<IAndroidActivityHost> g
             Log.Debug(
                 ActivityResultLogTag,
                 $"Starting DPM-forwarded work-profile activity command. action={GetActionForLog(intent)}, timeoutMs={profileCommandTimeout.TotalMilliseconds:0}.");
-            var result = kind == AndroidCommandKind.InstallPackage
+            var result = kind is AndroidCommandKind.InstallPackage or AndroidCommandKind.ConfigureWorkKeyboard
                 ? await Receivers.ActivityCommandResultReceiver.RunAsync(
                     host, intent, correlationId, kind, timeoutCancellation.Token, profileCommandTimeout)
                     .ConfigureAwait(false)
@@ -385,6 +388,7 @@ internal sealed class AndroidActivityCommandGateway(Func<IAndroidActivityHost> g
 
     private static TimeSpan GetProfileCommandTimeout(Intent intent)
     {
+        if (intent.Action == AgnosiaActions.ConfigureWorkKeyboard) return DefaultExternalActivityResultTimeout;
         return string.Equals(intent.Action, AgnosiaActions.InstallPackage, StringComparison.Ordinal)
             ? InstallPackageProfileCommandTimeout
             : DefaultProfileCommandTimeout;

@@ -15,6 +15,7 @@ public sealed class ProviderRoutingTests
     [InlineData(AndroidCommandKind.InstallPackage, false)]
     [InlineData(AndroidCommandKind.StartFileShuttleParentToWork, false)]
     [InlineData(AndroidCommandKind.SetLockdownEnabled, false)]
+    [InlineData(AndroidCommandKind.ConfigureWorkKeyboard, false)]
     public void EnabledProviderUsesPositiveAllowlist(int value, bool supported)
     {
         var envelope = Envelope((AndroidCommandKind)value);

@@ -15,6 +15,8 @@ public sealed partial class DummyActivity
     private PackageInstaller? _observedInstaller;
     private int? _installSessionId;
     private Guid? _manuallyVisibleCopyCommand;
+    private (Guid Command, string Package)? _removingWorkInputMethod;
+    private Guid? _settlingInputMethodRemoval;
 
     private void HandlePackageInstallerUserActionResult(Result resultCode)
     {
@@ -27,7 +29,8 @@ public sealed partial class DummyActivity
 
     private void CompletePackageRemovalAfterConfirmation()
     {
-        if (_finishRequested || _destroyCancellation.IsCancellationRequested) return;
+        if (_finishRequested || _destroyCancellation.IsCancellationRequested
+            || _settlingInputMethodRemoval == _commandCorrelationId) return;
         var packageName = Intent?.GetStringExtra(AndroidCommandContract.ExtraPackage);
         if (string.IsNullOrWhiteSpace(packageName) || PackageManager is null) return;
 
@@ -55,7 +58,7 @@ public sealed partial class DummyActivity
 
         if (!installed)
         {
-            FinishWithResult(Result.Ok);
+            CompleteSuccessfulRemoval();
             return;
         }
 
@@ -359,6 +362,7 @@ public sealed partial class DummyActivity
 
     private void ActionUninstallPackage()
     {
+        _removingWorkInputMethod = null;
         var intent = Intent;
         if (intent is null)
         {
@@ -418,6 +422,7 @@ public sealed partial class DummyActivity
             }
 
             intent.PutExtra(AndroidCommandContract.ExtraRestoreHiddenState, restoreHiddenState);
+            PrepareWorkInputMethodRemoval(packageName);
         }
 
         intent.PutExtra(AndroidCommandContract.ExtraCallbackPackage, packageName);

@@ -348,8 +348,7 @@ public static class AndroidProfileCommandGateway
         return RunWorkPackageOperationAsync(commandRunner, intent, successMessage, cancellationToken);
     }
 
-    internal static async Task<OperationResult> SetPackageHiddenInWorkProfileAsync(
-        AndroidActivityCommandGateway commandRunner,
+    internal static async Task<(OperationResult Result, string? KeyboardId)> SetPackageHiddenInWorkProfileAsync(
         string packageName,
         bool hidden,
         string successMessage,
@@ -368,9 +367,11 @@ public static class AndroidProfileCommandGateway
                 Priority = AndroidCommandPriority.UserBlocking, PayloadJson = JsonSerializer.Serialize(new PackageStateQuery(packageName)) };
             var state = await center.ExecuteAsync(query, cancellationToken).ConfigureAwait(false);
             if (PackageStateResultInterpreter.ReadSnapshot(state, packageName).ConfirmsManualVisibility(hidden))
-                return OperationResult.Success(successMessage);
+                return (OperationResult.Success(successMessage), null);
         }
-        return result.Succeeded ? OperationResult.Success(successMessage) : OperationResult.Failure(result.Message);
+        if (!result.Succeeded) return (OperationResult.Failure(result.Message), null);
+        var keyboard = hidden ? null : KeyboardInventory.ReadRestoredId(result.PayloadJson, packageName);
+        return (OperationResult.Success(successMessage), keyboard);
     }
 
     internal static async Task<OperationResult> RevokeRuntimePermissionsInWorkProfileAsync(

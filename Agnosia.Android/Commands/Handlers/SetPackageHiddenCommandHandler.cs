@@ -25,26 +25,33 @@ internal sealed class SetPackageHiddenCommandHandler(bool hidden) : IAndroidComm
             || context.Admin is null || string.IsNullOrWhiteSpace(package))
             return Failure("Не удалось определить приложение рабочего профиля.", "invalid_request");
 
-        using var operation = await HiddenAppSessionConcurrency.EnterOperationAsync(cancellationToken).ConfigureAwait(false);
-        // Activity commands can acquire the lease on the main thread. Let PackageManager
-        // persist the change on a worker before reporting the result to the caller.
-        if (global::Android.OS.Looper.MainLooper?.IsCurrentThread == true)
-            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-        cancellationToken.ThrowIfCancellationRequested();
-        if (hidden && AndroidWorkProfilePackageClassifier.IsSystemPackage(context.Context.PackageManager, package))
-            return Success("Системные приложения рабочего профиля не замораживаются Agnosia.");
+        using (await HiddenAppSessionConcurrency.EnterOperationAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // Activity commands can acquire the lease on the main thread. Let PackageManager
+            // persist the change on a worker before reporting the result to the caller.
+            if (global::Android.OS.Looper.MainLooper?.IsCurrentThread == true)
+                await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (hidden && AndroidWorkProfilePackageClassifier.IsSystemPackage(context.Context.PackageManager, package))
+                return Success("Системные приложения рабочего профиля не замораживаются Agnosia.");
 
-        const string tag = "AgnosiaPackageHidden";
-        // Hiding a running package even briefly force-stops it. An explicit unfreeze
-        // ends monitoring as soon as Android confirms the requested visibility.
-        if (!AndroidPolicyApi.TrySetApplicationHidden(context.PolicyManager, context.Admin, package, hidden, tag, out var error))
-            return Failure(error ?? "Не удалось изменить видимость приложения.", "package_policy_failed");
-        HiddenAppSessionMonitorService.CompletePackage(context.Context, package, hidden);
-        AndroidQueryCache.Shared.ClearAppInventoryQueries();
-        return Success(hidden ? "Приложение скрыто." : "Приложение снова доступно в рабочем профиле.");
+            const string tag = "AgnosiaPackageHidden";
+            // Hiding a running package even briefly force-stops it. An explicit unfreeze
+            // ends monitoring as soon as Android confirms the requested visibility.
+            if (!AndroidPolicyApi.TrySetApplicationHidden(context.PolicyManager, context.Admin, package, hidden, tag, out var error))
+                return Failure(error ?? "Не удалось изменить видимость приложения.", "package_policy_failed");
+            HiddenAppSessionMonitorService.CompletePackage(context.Context, package, hidden);
+            AndroidQueryCache.Shared.ClearAppInventoryQueries();
+        }
+        if (hidden) return Success("Приложение скрыто.");
 
-        AndroidCommandResultEnvelope Success(string message) => AndroidCommandResultEnvelope.Success(envelope.CorrelationId,
-            envelope.Kind, context.Transport, null, message, stopwatch.Elapsed, "desired-state; session-serialized");
+        var keyboardId = await AndroidKeyboardApi.FindRestoredKeyboardAsync(context.Context, package, cancellationToken)
+            .ConfigureAwait(false);
+        return Success("Приложение снова доступно в рабочем профиле.",
+            keyboardId is null ? null : JsonSerializer.Serialize(keyboardId));
+
+        AndroidCommandResultEnvelope Success(string message, string? data = null) => AndroidCommandResultEnvelope.Success(
+            envelope.CorrelationId, envelope.Kind, context.Transport, data, message, stopwatch.Elapsed, "desired-state; session-serialized");
         AndroidCommandResultEnvelope Failure(string message, string errorCode) => AndroidCommandResultEnvelope.Failure(envelope.CorrelationId,
             envelope.Kind, context.Transport, message, errorCode, stopwatch.Elapsed, "desired-state; session-serialized");
     }
