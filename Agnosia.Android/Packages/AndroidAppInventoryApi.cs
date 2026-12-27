@@ -42,10 +42,20 @@ public static partial class AndroidAppInventoryApi
         var catalog = isRiskEngineEnabled
             ? new RiskCatalogPass(VpnTargetsInProfile(packageManager), options.CheckCodeInProfile) : null;
         var packagesAwaitingHide = HiddenAppSessionMonitorService.GetPackagesAwaitingHide();
+        var self = context.PackageName;
+        var nonSystemCount = 0;
         foreach (var app in apps)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!string.IsNullOrWhiteSpace(app.PackageName)) installedPackageNames.Add(app.PackageName);
+            var isSystem = AndroidWorkProfilePackageClassifier.IsSystemApp(app);
+            if (!isSystem) nonSystemCount++;
+
+            var packageName = app.PackageName;
+            if (string.IsNullOrWhiteSpace(packageName)) continue;
+            installedPackageNames.Add(packageName);
+
+            // Keep the full set for cache pruning, but skip policy IPC for filtered packages.
+            if ((!showAll && isSystem) || string.Equals(packageName, self, StringComparison.Ordinal)) continue;
 
             if (TryCreateModel(
                     context,
@@ -53,6 +63,8 @@ public static partial class AndroidAppInventoryApi
                     policyManager,
                     admin,
                     app,
+                    packageName,
+                    isSystem,
                     showAll,
                     specialAccess,
                     internetBlockedPackages,
@@ -63,7 +75,7 @@ public static partial class AndroidAppInventoryApi
         }
 
         AndroidAppIconResolver.PruneMemoryIconCache(installedPackageNames);
-        if (isRiskEngineEnabled && context.PackageName is { } self && installedPackageNames.Contains(self) &&
+        if (isRiskEngineEnabled && self is not null && installedPackageNames.Contains(self) &&
             context.CheckSelfPermission(global::Android.Manifest.Permission.QueryAllPackages) == Permission.Granted)
         {
             var current = models.Where(m => m.IsInstalled || m.IsHidden).Select(m => m.PackageName)
@@ -72,7 +84,7 @@ public static partial class AndroidAppInventoryApi
         }
         models.Sort(static (left, right) => StringComparer.CurrentCultureIgnoreCase.Compare(left.Label, right.Label));
         Log.Info(LogTag,
-            $"App inventory built. user={Process.MyUserHandle()}, enumerated={apps.Count}, nonSystemEnumerated={apps.Count(app => !AndroidWorkProfilePackageClassifier.IsSystemApp(app))}, listed={models.Count}, hiddenListed={models.Count(app => app.IsHidden)}, showAll={showAll}, riskEngine={isRiskEngineEnabled}.");
+            $"App inventory built. user={Process.MyUserHandle()}, enumerated={apps.Count}, nonSystemEnumerated={nonSystemCount}, listed={models.Count}, hiddenListed={models.Count(app => app.IsHidden)}, showAll={showAll}, riskEngine={isRiskEngineEnabled}.");
         return models;
     }
 
@@ -229,6 +241,8 @@ public static partial class AndroidAppInventoryApi
         DevicePolicyManager? policyManager,
         ComponentName? admin,
         ApplicationInfo app,
+        string packageName,
+        bool isSystem,
         bool showAll,
         SpecialAccessSnapshot specialAccess,
         HashSet<string> internetBlockedPackages,
@@ -236,12 +250,9 @@ public static partial class AndroidAppInventoryApi
         RiskCatalogPass? catalog,
         AppInventoryQueryOptions options)
     {
-        if (!TryGetPackageName(context, app, out var packageName)) return null;
-
-        var isSystem = AndroidWorkProfilePackageClassifier.IsSystemApp(app);
         var isInstalled = (app.Flags & ApplicationInfoFlags.Installed) != 0;
         var isHidden = TryIsApplicationHidden(policyManager, admin, packageName);
-        if (!showAll && (isSystem || (!isInstalled && !isHidden))) return null;
+        if (!showAll && !isInstalled && !isHidden) return null;
 
         var permissionRisk = AppPermissionRiskAnalysis.Safe;
         if (isSystem)
@@ -359,19 +370,6 @@ public static partial class AndroidAppInventoryApi
     {
         return string.IsNullOrWhiteSpace(packageName)
                || string.Equals(packageName, context.PackageName, StringComparison.Ordinal);
-    }
-
-    private static bool TryGetPackageName(Context context, ApplicationInfo app, out string packageName)
-    {
-        var candidate = app.PackageName;
-        if (IsCurrentOrInvalidPackage(context, candidate))
-        {
-            packageName = null!;
-            return false;
-        }
-
-        packageName = candidate!;
-        return true;
     }
 
     private static bool TryIsApplicationHidden(
