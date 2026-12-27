@@ -134,23 +134,29 @@ public sealed class AgnosiaCrossProfileDocumentsProvider : DocumentsProvider
         return cursor;
     }
 
-    public override ParcelFileDescriptor? OpenDocument(
+    public override ParcelFileDescriptor OpenDocument(
         string? documentId,
         string? mode,
         CancellationSignal? signal)
     {
-        if (string.IsNullOrWhiteSpace(documentId)) return null;
+        if (string.IsNullOrWhiteSpace(documentId))
+            throw new Java.IO.FileNotFoundException("File Shuttle document id is missing.");
 
         try
         {
-            return TryGetReadyClient(out var client)
-                ? client.OpenFile(documentId, mode ?? "r", ProviderRequestTimeout, requireConnected: true)
-                : null;
+            if (!TryGetReadyClient(out var client))
+                throw new InvalidOperationException("File Shuttle bridge is unavailable.");
+
+            return client.OpenFile(documentId, mode ?? "r", signal, ProviderRequestTimeout, requireConnected: true);
+        }
+        catch (global::Android.OS.OperationCanceledException)
+        {
+            throw;
         }
         catch (Exception exception)
         {
             Log.Warn(LogTag, $"Failed to open File Shuttle document {documentId}: {exception.Message}");
-            return null;
+            throw new Java.IO.FileNotFoundException("File Shuttle could not open this document.");
         }
     }
 
@@ -181,13 +187,15 @@ public sealed class AgnosiaCrossProfileDocumentsProvider : DocumentsProvider
         }
     }
 
-    public override string? CreateDocument(string? parentDocumentId, string? mimeType, string? displayName)
+    public override string CreateDocument(string? parentDocumentId, string? mimeType, string? displayName)
     {
-        if (string.IsNullOrWhiteSpace(parentDocumentId) || string.IsNullOrWhiteSpace(displayName)) return null;
+        if (string.IsNullOrWhiteSpace(parentDocumentId) || string.IsNullOrWhiteSpace(displayName))
+            throw new Java.IO.FileNotFoundException("File Shuttle parent id or display name is missing.");
 
         try
         {
-            if (!TryGetReadyClient(out var client)) return null;
+            if (!TryGetReadyClient(out var client))
+                throw new InvalidOperationException("File Shuttle bridge is unavailable.");
 
             var documentId = client.CreateFile(
                 parentDocumentId,
@@ -195,13 +203,15 @@ public sealed class AgnosiaCrossProfileDocumentsProvider : DocumentsProvider
                 displayName,
                 ProviderRequestTimeout,
                 requireConnected: true);
-            if (!string.IsNullOrWhiteSpace(documentId)) NotifyDocumentChanged(parentDocumentId);
+            if (string.IsNullOrWhiteSpace(documentId))
+                throw new InvalidOperationException("File Shuttle did not confirm document creation.");
+            NotifyDocumentChanged(parentDocumentId);
             return documentId;
         }
         catch (Exception exception)
         {
             Log.Warn(LogTag, $"Failed to create File Shuttle document under {parentDocumentId}: {exception.Message}");
-            return null;
+            throw new Java.IO.FileNotFoundException("File Shuttle could not create this document.");
         }
     }
 

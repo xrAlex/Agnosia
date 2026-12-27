@@ -309,13 +309,15 @@ public sealed class AgnosiaFileShuttleService : Service
                     CreateFile(
                         request.GetString(AgnosiaFileShuttleContract.ExtraPath),
                         request.GetString(AgnosiaFileShuttleContract.ExtraMimeType),
-                        request.GetString(AgnosiaFileShuttleContract.ExtraDisplayName)));
+                        request.GetString(AgnosiaFileShuttleContract.ExtraDisplayName),
+                        ReadMutationDeadline(request)));
                 return null;
 
             case AgnosiaFileShuttleContract.MessageDeleteFile:
                 response.PutString(
                     AgnosiaFileShuttleContract.ExtraDeletedParentId,
-                    DeleteDocumentFile(request.GetString(AgnosiaFileShuttleContract.ExtraPath)));
+                    DeleteDocumentFile(request.GetString(AgnosiaFileShuttleContract.ExtraPath),
+                        ReadMutationDeadline(request)));
                 return null;
 
             case AgnosiaFileShuttleContract.MessageIsChildOf:
@@ -357,7 +359,7 @@ public sealed class AgnosiaFileShuttleService : Service
     {
         var file = ResolveFile(path, requireExists: true)
                    ?? throw new System.IO.FileNotFoundException("File Shuttle path is outside shared storage.");
-        return CreateDocumentInfo(file, IsDummyRoot(path));
+        return CreateDocumentInfo(file);
     }
 
     private ParcelFileDescriptor? OpenFile(string? path, string mode)
@@ -365,7 +367,9 @@ public sealed class AgnosiaFileShuttleService : Service
         var file = ResolveFile(path, requireExists: true);
         if (file is null || file.IsDirectory) return null;
 
-        return OpenTrackedDescriptor(file, ParcelFileDescriptor.ParseMode(mode));
+        // Opening an existing document must not modify it if the request times out in transit.
+        var flags = ParcelFileDescriptor.ParseMode(mode) & ~(ParcelFileMode.Create | ParcelFileMode.Truncate);
+        return OpenTrackedDescriptor(file, flags);
     }
 
     private ParcelFileDescriptor? OpenThumbnail(string? path)
@@ -415,7 +419,15 @@ public sealed class AgnosiaFileShuttleService : Service
         finally { parcel.Recycle(); }
     }
 
-    private string? CreateFile(string? parentPath, string? mimeType, string? displayName)
+    private static FileShuttleMutationDeadline ReadMutationDeadline(Bundle request)
+    {
+        var deadline = new FileShuttleMutationDeadline(request.GetLong(AgnosiaFileShuttleContract.ExtraMutationDeadline));
+        deadline.ThrowIfExpired(SystemClock.ElapsedRealtime());
+        return deadline;
+    }
+
+    private string? CreateFile(string? parentPath, string? mimeType, string? displayName,
+        FileShuttleMutationDeadline deadline)
     {
         if (string.IsNullOrWhiteSpace(displayName)) return null;
 
@@ -426,21 +438,22 @@ public sealed class AgnosiaFileShuttleService : Service
         var target = CreateChildTarget(parent, displayName, mimeType, isDirectory);
         if (target is null) return null;
 
+        deadline.ThrowIfExpired(SystemClock.ElapsedRealtime());
         var created = isDirectory ? target.Mkdir() : target.CreateNewFile();
         return created ? target.CanonicalPath : null;
     }
 
-    private string? DeleteDocumentFile(string? path)
+    private string DeleteDocumentFile(string? path, FileShuttleMutationDeadline deadline)
     {
         var file = ResolveFile(path, requireExists: true);
         if (file is null || IsExternalStorageRoot(file))
             throw new System.IO.FileNotFoundException("File Shuttle document cannot be deleted.");
 
         var parent = file.ParentFile?.CanonicalPath;
-        if (string.IsNullOrWhiteSpace(parent) || !DeleteRecursively(file))
+        if (string.IsNullOrWhiteSpace(parent) || !DeleteRecursively(file, deadline))
             throw new System.IO.IOException("File Shuttle could not delete the complete document tree.");
 
-        return parent;
+        return AgnosiaFileShuttleContract.DocumentId(parent, Environment.ExternalStorageDirectory?.CanonicalPath);
     }
 
     private bool IsChildOf(string? parentPath, string? childPath)
@@ -454,11 +467,12 @@ public sealed class AgnosiaFileShuttleService : Service
                || child.CanonicalPath.StartsWith(parentCanonical, StringComparison.Ordinal);
     }
 
-    private AgnosiaFileShuttleDocumentInfo CreateDocumentInfo(File file, bool forceDummyRootId = false)
+    private AgnosiaFileShuttleDocumentInfo CreateDocumentInfo(File file)
     {
         var isDirectory = file.IsDirectory;
         var mimeType = isDirectory ? DocumentsContract.Document.MimeTypeDir : GetMimeType(file);
-        var isRoot = forceDummyRootId || IsExternalStorageRoot(file);
+        var documentId = AgnosiaFileShuttleContract.DocumentId(file.CanonicalPath, Environment.ExternalStorageDirectory?.CanonicalPath);
+        var isRoot = documentId == AgnosiaFileShuttleContract.DummyRoot;
         var flags = isDirectory
             ? DocumentContractFlags.DirSupportsCreate
             : DocumentContractFlags.SupportsWrite;
@@ -469,8 +483,8 @@ public sealed class AgnosiaFileShuttleService : Service
             flags |= DocumentContractFlags.SupportsThumbnail;
 
         return new AgnosiaFileShuttleDocumentInfo(
-            forceDummyRootId ? AgnosiaFileShuttleContract.DummyRoot : file.CanonicalPath,
-            IsExternalStorageRoot(file) ? "Agnosia" : file.Name,
+            documentId,
+            isRoot ? "Agnosia" : file.Name,
             mimeType,
             isDirectory ? 0 : file.Length(),
             file.LastModified(),
@@ -541,16 +555,21 @@ public sealed class AgnosiaFileShuttleService : Service
             StringComparison.Ordinal);
     }
 
-    private bool DeleteRecursively(File file)
+    private bool DeleteRecursively(File file, FileShuttleMutationDeadline deadline)
     {
         if (!IsWithinExternalStorage(file) || IsExternalStorageRoot(file)) return false;
 
-        if (!file.IsDirectory) return file.Delete();
-        
-        var children = file.ListFiles();
-        if (children is null) return false;
+        if (file.IsDirectory)
+        {
+            deadline.ThrowIfExpired(SystemClock.ElapsedRealtime());
+            var children = file.ListFiles();
+            if (children is null) return false;
+            foreach (var child in children)
+                if (!DeleteRecursively(child, deadline)) return false;
+        }
 
-        return children.All(DeleteRecursively) && file.Delete();
+        deadline.ThrowIfExpired(SystemClock.ElapsedRealtime());
+        return file.Delete();
     }
 
     private bool IsExternalStorageRoot(File file)

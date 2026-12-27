@@ -139,12 +139,15 @@ internal sealed class AgnosiaFileShuttleMessengerClient
         throw new InvalidOperationException("File Shuttle directory exceeded the supported page count.");
     }
 
-    public ParcelFileDescriptor? OpenFile(
+    public ParcelFileDescriptor OpenFile(
         string documentId,
         string mode,
+        CancellationSignal? signal,
         TimeSpan? requestTimeout = null,
         bool requireConnected = false)
     {
+        signal?.ThrowIfCanceled();
+        var flags = ParcelFileDescriptor.ParseMode(mode);
         var response = SendRequest(
             AgnosiaFileShuttleContract.MessageOpenFile,
             data =>
@@ -154,7 +157,21 @@ internal sealed class AgnosiaFileShuttleMessengerClient
             },
             requestTimeout ?? RequestTimeout,
             requireConnected);
-        return ReadParcelFileDescriptor(response);
+        var descriptor = ReadParcelFileDescriptor(response)
+            ?? throw new System.IO.FileNotFoundException("File Shuttle did not return a file descriptor.");
+        try
+        {
+            // A late response is discarded. Only truncate after this caller has accepted the descriptor.
+            signal?.ThrowIfCanceled();
+            if ((flags & ParcelFileMode.Truncate) != 0)
+                global::Android.Systems.Os.Ftruncate(descriptor.FileDescriptor, 0);
+            return descriptor;
+        }
+        catch
+        {
+            CloseUnusedDescriptor(descriptor);
+            throw;
+        }
     }
 
     public ParcelFileDescriptor? OpenThumbnail(
@@ -252,6 +269,11 @@ internal sealed class AgnosiaFileShuttleMessengerClient
                               ?? throw new InvalidOperationException(
                                   "Android did not create a File Shuttle request message.");
                 message.ReplyTo = _callbackMessenger;
+                if (what is AgnosiaFileShuttleContract.MessageCreateFile or AgnosiaFileShuttleContract.MessageDeleteFile)
+                {
+                    var deadline = FileShuttleMutationDeadline.FromTimeout(SystemClock.ElapsedRealtime(), requestTimeout);
+                    data.PutLong(AgnosiaFileShuttleContract.ExtraMutationDeadline, deadline.ElapsedMilliseconds);
+                }
                 message.Data = data;
                 remote.Send(message);
 
@@ -500,14 +522,17 @@ internal sealed class AgnosiaFileShuttleMessengerClient
             throw new InvalidOperationException("File Shuttle bridge was disconnected.");
     }
 
-    private static void CloseResponseDescriptor(Bundle response)
+    private static void CloseResponseDescriptor(Bundle response) =>
+        CloseUnusedDescriptor(ReadParcelFileDescriptor(response));
+
+    private static void CloseUnusedDescriptor(ParcelFileDescriptor? descriptor)
     {
-        using var descriptor = ReadParcelFileDescriptor(response);
         try { descriptor?.Close(); }
         catch (Java.IO.IOException exception)
         {
             Log.Warn(LogTag, $"Failed to close an unused File Shuttle descriptor: {exception.Message}");
         }
+        finally { descriptor?.Dispose(); }
     }
 
     private void CompleteConnectWithException(Exception exception)

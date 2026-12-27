@@ -23,6 +23,7 @@ internal static class AgnosiaFileShuttleContract
     public const int MessageLoadAvailableBytes = 17;
 
     public const string ExtraRequestId = "request_id";
+    public const string ExtraMutationDeadline = "mutation_deadline_elapsed_ms";
     public const string ExtraPath = "path";
     public const string ExtraParentPath = "parent_path";
     public const string ExtraChildPath = "child_path";
@@ -45,6 +46,22 @@ internal static class AgnosiaFileShuttleContract
     public const string ExtraDeletedParentId = "deleted_parent_id";
     public const string ExtraIsChild = "is_child";
     public const string ExtraAvailableBytes = "available_bytes";
+
+    public static string DocumentId(string canonicalPath, string? storageRoot) =>
+        string.Equals(canonicalPath, storageRoot, StringComparison.Ordinal) ? DummyRoot : canonicalPath;
+}
+
+// The two profiles share Android's monotonic elapsedRealtime clock, including time asleep.
+internal readonly record struct FileShuttleMutationDeadline(long ElapsedMilliseconds)
+{
+    public static FileShuttleMutationDeadline FromTimeout(long now, TimeSpan timeout) =>
+        new(checked(now + (long)timeout.TotalMilliseconds));
+
+    public void ThrowIfExpired(long now)
+    {
+        if (now >= ElapsedMilliseconds)
+            throw new TimeoutException("File Shuttle mutation expired before it could be applied.");
+    }
 }
 
 internal sealed record AgnosiaFileShuttleDocumentInfo(
