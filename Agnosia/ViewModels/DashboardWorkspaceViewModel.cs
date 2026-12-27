@@ -1336,8 +1336,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             snapshot => _appCommandService.SetFrozenAsync(snapshot, hidden),
             app.IsAgnosiaManaged ? "Restored" : "Hidden",
             refreshOnSuccess: false,
-            // An optional keyboard prompt can be canceled after Android has already restored the app.
-            refreshOnFailure: !hidden,
+            // Shortcut creation and keyboard setup can fail after Android changed visibility.
+            refreshOnFailure: true,
             updateLocalSnapshot: snapshot => snapshot with { IsHidden = hidden, IsIsolationEnabled = hidden });
     }
 
@@ -1353,8 +1353,11 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     internal Task CreateShortcutAsync(AppItemViewModel app)
     {
+        // Preparing shortcut metadata re-hides a temporarily visible work app before pinning.
+        var mayHide = app.Snapshot is { Profile: ProfileKind.Work, IsSystem: false };
         return RunAppOperationAsync(app, snapshot => _appCommandService.CreateShortcutAsync(snapshot),
-            "ShortcutRequested", refreshOnSuccess: false);
+            "ShortcutRequested", refreshOnSuccess: false, refreshOnFailure: mayHide,
+            updateLocalSnapshot: mayHide ? snapshot => snapshot with { IsHidden = true } : null);
     }
 
     internal Task LaunchAsync(AppItemViewModel app)
@@ -1766,7 +1769,17 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
         try
         {
-            var result = await operation();
+            OperationResult result;
+            try
+            {
+                result = await operation();
+            }
+            catch (Exception ex) when (refreshOnFailure)
+            {
+                // A lost or timed-out response does not mean Android rolled the operation back.
+                result = OperationResult.Failure(ResolveExceptionMessage(ex, "GenericOperationFailed"));
+            }
+
             StatusIsError = !result.Succeeded;
             StatusMessage = string.IsNullOrWhiteSpace(result.Message) ? successFallback : result.Message;
             if (!result.Succeeded)

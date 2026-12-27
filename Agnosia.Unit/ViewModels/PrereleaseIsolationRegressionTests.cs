@@ -33,13 +33,14 @@ public sealed class PrereleaseIsolationRegressionTests
         workspace.OpenAppControl(app);
         var command = app.CreateShortcutCommand.ExecuteAsync(null);
         await commandStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        services.AppInventory = new DashboardAppInventorySnapshot([], [app.Snapshot with { IsHidden = true }]);
+        services.AppInventory = new([], [app.Snapshot with { IsHidden = true, Label = "Refreshed" }]);
 
         workspace.HandleWorkAppFrozen(app.PackageName);
         commandCompleted.SetResult(OperationResult.Success("Ok"));
         await command;
 
-        await AsyncAssert.EventuallyAsync(() => app.IsHidden, "Callback refresh must survive an in-flight command.");
+        await AsyncAssert.EventuallyAsync(() => app.Label == "Refreshed", "Callback refresh must survive an in-flight command.");
+        Assert.True(app.IsHidden);
         Assert.Same(app, workspace.SelectedApp);
     }
 
@@ -90,6 +91,71 @@ public sealed class PrereleaseIsolationRegressionTests
         Assert.Equal(false, requestedHidden);
         Assert.False(app.IsHidden);
         Assert.False(app.IsAgnosiaManaged);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Failed_shortcut_after_hiding_an_app_keeps_the_card_and_error_in_sync(bool timeout)
+    {
+        var snapshot = TestSnapshots.App(ProfileKind.Work);
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            AppInventory = new([], [snapshot])
+        };
+        const string rejection = "Лаунчер отклонил запрос на создание ярлыка.";
+        services.SetFrozenHandler = (_, hidden, _) =>
+        {
+            Assert.True(hidden);
+            services.AppInventory = new([], [snapshot with { IsHidden = true }]);
+            if (timeout) throw new OperationCanceledException();
+            return Task.FromResult(OperationResult.Failure(rejection));
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        await workspace.EnsureInitializedAsync();
+        workspace.SelectWorkCommand.Execute(null);
+        var app = Assert.Single(workspace.VisibleApps);
+        workspace.OpenAppControl(app);
+
+        await app.ToggleFrozenCommand.ExecuteAsync(null);
+
+        Assert.Same(app, workspace.SelectedApp);
+        Assert.True(app.IsHidden);
+        Assert.True(app.IsAgnosiaManaged);
+        Assert.True(workspace.StatusIsError);
+        Assert.Equal(timeout ? "GenericOperationFailed" : rejection, workspace.StatusMessage);
+        Assert.Equal(workspace.StatusMessage, app.OperationFeedback);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Recreating_a_shortcut_during_a_session_reflects_the_prepared_hidden_state(bool pinned)
+    {
+        var active = TestSnapshots.App(ProfileKind.Work) with { IsIsolationEnabled = true };
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            AppInventory = new([], [active])
+        };
+        services.CreateShortcutHandler = (_, _) =>
+        {
+            services.AppInventory = new([], [active with { IsHidden = true }]);
+            return Task.FromResult(new OperationResult(pinned, pinned ? "Ok" : "Rejected"));
+        };
+        var workspace = TestWorkspaceFactory.Create(services);
+        await workspace.EnsureInitializedAsync();
+        workspace.SelectWorkCommand.Execute(null);
+        var app = Assert.Single(workspace.VisibleApps);
+        workspace.OpenAppControl(app);
+
+        await app.CreateShortcutCommand.ExecuteAsync(null);
+
+        Assert.Same(app, workspace.SelectedApp);
+        Assert.True(app.IsHidden);
+        Assert.Equal(!pinned, workspace.StatusIsError);
+        Assert.Equal(pinned ? null : "Rejected", app.OperationFeedback);
     }
 
     [Fact]

@@ -62,14 +62,16 @@ public sealed class DashboardWorkspaceSnapshotTests
         Assert.Equal(0, resetCount);
     }
 
-    [Fact]
-    public async Task Inventory_started_before_a_freeze_cannot_restore_the_old_state()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Inventory_started_before_a_freeze_cannot_restore_the_old_state(bool recreateShortcut)
     {
-        var work = TestSnapshots.App(ProfileKind.Work);
+        var work = TestSnapshots.App(ProfileKind.Work) with { IsIsolationEnabled = recreateShortcut };
         var services = new TestPlatformServices
         {
             DashboardProfile = TestSnapshots.Dashboard(),
-            AppInventory = new([], [work])
+            AppInventory = new([], [work with { IsHidden = recreateShortcut }])
         };
         var viewModel = TestWorkspaceFactory.Create(services);
         await viewModel.EnsureInitializedAsync();
@@ -89,7 +91,10 @@ public sealed class DashboardWorkspaceSnapshotTests
 
         services.LoadAppInventoryHandler = null;
         services.AppInventory = new([], [work with { IsHidden = true, IsIsolationEnabled = true, Label = "Updated" }]);
-        await card.ToggleFrozenCommand.ExecuteAsync(null);
+        if (recreateShortcut)
+            await card.CreateShortcutCommand.ExecuteAsync(null);
+        else
+            await card.ToggleFrozenCommand.ExecuteAsync(null);
         Assert.True(card.IsHidden);
         Assert.True(staleRead.IsCancellationRequested);
         pending.SetResult(new([], [work]));
