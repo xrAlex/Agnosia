@@ -32,12 +32,13 @@ public sealed class WorkAppFrozenReceiver : BroadcastReceiver
             return;
         }
 
+        // GoAsync detaches the pending result. IsOrderedBroadcast would then always be false.
+        var ordered = IsOrderedBroadcast;
         var pendingResult = GoAsync();
         var appContext = context.ApplicationContext ?? context;
         var packageName = intent.GetStringExtra(AndroidCommandContract.ExtraCallbackPackage)!;
         var launchId = intent.GetStringExtra(AndroidCommandContract.ExtraCallbackLaunchId);
         var trigger = intent.GetStringExtra(AndroidProfileCommandGateway.ExtraTrigger) ?? "work_app_frozen_broadcast";
-        var ordered = IsOrderedBroadcast;
         _ = Task.Run(async () =>
         {
             try

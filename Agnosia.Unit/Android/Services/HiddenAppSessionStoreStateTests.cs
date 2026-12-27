@@ -373,7 +373,10 @@ public sealed class HiddenAppSessionStoreStateTests
 
         Assert.Same(state, wrongPackage);
         Assert.Same(state, wrongLaunch);
+        Assert.Equal("launch-a", state.GetPersistedLaunchId(session.PackageName));
         Assert.Empty(confirmed.PendingParentNotifications);
+        Assert.Null(confirmed.GetPersistedLaunchId(session.PackageName));
+        Assert.Same(confirmed, confirmed.ConfirmParentNotification(session.PackageName, "launch-a"));
     }
 
     [Fact]
