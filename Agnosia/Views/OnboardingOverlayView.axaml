@@ -8,8 +8,7 @@
              mc:Ignorable="d"
              x:Class="Agnosia.Views.OnboardingOverlayView"
              x:DataType="vm:DashboardWorkspaceViewModel"
-             Classes="overlay-view"
-             IsVisible="{Binding IsOnboardingVisible}">
+             Classes="overlay-view">
     <UserControl.Styles>
         <Style Selector="Button.online-only">
             <Setter Property="Grid.ColumnSpan" Value="2" />

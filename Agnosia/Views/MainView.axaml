@@ -34,14 +34,38 @@
 
         <Grid Grid.Row="1">
             <views:OverviewSectionView IsVisible="{Binding IsOverviewSectionSelected}" />
-            <views:AppsSectionView IsVisible="{Binding IsAppsSectionSelected}" />
-            <views:ModulesSectionView IsVisible="{Binding IsModulesSectionSelected}" />
-            <views:SettingsSectionView IsVisible="{Binding IsSettingsSectionSelected}" />
+            <TemplatedControl IsVisible="{Binding IsAppsSectionSelected}" Loaded="OnSectionLoaded">
+                <TemplatedControl.Template>
+                    <ControlTemplate>
+                        <views:AppsSectionView />
+                    </ControlTemplate>
+                </TemplatedControl.Template>
+            </TemplatedControl>
+            <TemplatedControl IsVisible="{Binding IsModulesSectionSelected}" Loaded="OnSectionLoaded">
+                <TemplatedControl.Template>
+                    <ControlTemplate>
+                        <views:ModulesSectionView />
+                    </ControlTemplate>
+                </TemplatedControl.Template>
+            </TemplatedControl>
+            <TemplatedControl IsVisible="{Binding IsSettingsSectionSelected}" Loaded="OnSectionLoaded">
+                <TemplatedControl.Template>
+                    <ControlTemplate>
+                        <views:SettingsSectionView />
+                    </ControlTemplate>
+                </TemplatedControl.Template>
+            </TemplatedControl>
         </Grid>
 
         <views:BottomNavigationView Grid.Row="2" />
 
-        <views:OnboardingOverlayView Grid.Row="0" Grid.RowSpan="3" />
+        <TemplatedControl Grid.Row="0" Grid.RowSpan="3" IsVisible="{Binding IsOnboardingVisible}">
+            <TemplatedControl.Template>
+                <ControlTemplate>
+                    <views:OnboardingOverlayView />
+                </ControlTemplate>
+            </TemplatedControl.Template>
+        </TemplatedControl>
 
         <views:LogOverlayView Grid.Row="0" Grid.RowSpan="3" />
 
