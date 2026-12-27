@@ -12,7 +12,6 @@ namespace Agnosia.Android.Packages;
 public static partial class AndroidAppInventoryApi
 {
     private const string LogTag = "AndroidAppInventory";
-    private const int RequestedPermissionGrantedFlag = 2;
     private const int AppOpModeForeground = 4;
     private const string ManageExternalStorageOp = "android:manage_external_storage";
     private const string LegacyStorageOp = "android:legacy_storage";
@@ -468,15 +467,24 @@ public static partial class AndroidAppInventoryApi
                 permissionRisk = AppPermissionRiskAnalysis.Safe;
                 return false;
             }
-            var permissionOps = ReadPermissionAppOpModes(context, appInfo, packageInfo.RequestedPermissions);
+            var permissions = new PackagePermissionSnapshot(
+                packageInfo.RequestedPermissions, packageInfo.RequestedPermissionsFlags);
+            if (permissions.Requested.Length > 0 && permissions.Flags.Length == 0)
+                Log.Debug(LogTag, $"Runtime permission grant flags unavailable. package={packageName}.");
+            else if (permissions.Requested.Length > 0 && permissions.Requested.Length != permissions.Flags.Length)
+                Log.Debug(LogTag,
+                    $"Runtime permission flag count mismatch. package={packageName}, permissions={permissions.Requested.Length}, flags={permissions.Flags.Length}.");
+
+            var services = packageInfo.Services?.ToArray() ?? [];
+            var permissionOps = ReadPermissionAppOpModes(context, appInfo, permissions.Requested);
             var input = new AppPermissionRiskInput(
-                packageInfo.RequestedPermissions,
+                permissions.Requested,
                 (int)Build.VERSION.SdkInt,
                 (int)appInfo.TargetSdkVersion,
-                GetForegroundServiceTypes(packageInfo),
-                GetServicePermissions(packageInfo),
-                GetGrantedPermissions(packageInfo, packageName),
-                GetDeniedPermissions(packageInfo, packageName),
+                GetForegroundServiceTypes(services),
+                GetServicePermissions(services, packageInfo.Receivers),
+                permissions.Granted,
+                permissions.Denied,
                 specialAccess.HasAccessibilityService(packageName, appInfo.Uid),
                 specialAccess.HasNotificationListener(packageName),
                 IsAppOpAllowed(context, appInfo, SystemAlertWindowOp),
@@ -497,11 +505,11 @@ public static partial class AndroidAppInventoryApi
                 IsDeviceAdminEnabled: specialAccess.DeviceAdminPackages?.Contains(packageName),
                 BlockedAppOpPermissions: permissionOps.Where(pair => pair.Value is AppOpsManagerMode.Ignored or AppOpsManagerMode.Errored).Select(pair => pair.Key),
                 HasLegacyExternalStorageAccess: (int)appInfo.TargetSdkVersion <= 29
-                    && packageInfo.RequestedPermissions?.Contains("android.permission.WRITE_EXTERNAL_STORAGE") == true
+                    && permissions.Requested.Contains("android.permission.WRITE_EXTERNAL_STORAGE")
                     ? IsAppOpAllowed(context, appInfo, LegacyStorageOp) : null);
             permissionRisk = AppPermissionRiskCatalog.Analyze(input);
             permissionRisk = AddPrivacyEvidence(context, packageManager, packageInfo, appInfo, packageName,
-                input, permissionRisk, analyzeCode, cancellationToken, catalog);
+                input, permissions, permissionRisk, analyzeCode, cancellationToken, catalog);
             return true;
         }
         catch (Exception exception) when (exception is PackageManager.NameNotFoundException
@@ -516,25 +524,18 @@ public static partial class AndroidAppInventoryApi
         }
     }
 
-    private static string[] GetForegroundServiceTypes(PackageInfo packageInfo)
+    private static string[] GetForegroundServiceTypes(ServiceInfo[] services)
     {
-        if (packageInfo.Services is not { Count: > 0 } services) return [];
+        if (services.Length == 0) return [];
 
         var types = new HashSet<string>(StringComparer.Ordinal);
         foreach (var service in services)
         {
-            AddForegroundServiceType(types, service.ForegroundServiceType, ForegroundService.TypeCamera, "camera");
-            AddForegroundServiceType(types, service.ForegroundServiceType, ForegroundService.TypeLocation, "location");
-            AddForegroundServiceType(
-                types,
-                service.ForegroundServiceType,
-                ForegroundService.TypeMediaProjection,
-                "mediaProjection");
-            AddForegroundServiceType(
-                types,
-                service.ForegroundServiceType,
-                ForegroundService.TypeMicrophone,
-                "microphone");
+            var mask = service.ForegroundServiceType;
+            AddForegroundServiceType(types, mask, ForegroundService.TypeCamera, "camera");
+            AddForegroundServiceType(types, mask, ForegroundService.TypeLocation, "location");
+            AddForegroundServiceType(types, mask, ForegroundService.TypeMediaProjection, "mediaProjection");
+            AddForegroundServiceType(types, mask, ForegroundService.TypeMicrophone, "microphone");
         }
 
         return types.ToArray();
@@ -549,12 +550,12 @@ public static partial class AndroidAppInventoryApi
         if ((serviceTypes & type) != 0) types.Add(name);
     }
 
-    private static string[] GetServicePermissions(PackageInfo packageInfo)
+    private static string[] GetServicePermissions(ServiceInfo[] services, IList<ActivityInfo>? receivers)
     {
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var componentPermissions = (packageInfo.Services ?? []).Select(service => service.Permission)
-            .Concat((packageInfo.Receivers ?? []).Select(receiver => receiver.Permission)
+        var componentPermissions = services.Select(service => service.Permission)
+            .Concat((receivers ?? []).Select(receiver => receiver.Permission)
                 .Where(permission => permission == "android.permission.BIND_DEVICE_ADMIN"));
         foreach (var permission in componentPermissions)
         {
@@ -564,48 +565,6 @@ public static partial class AndroidAppInventoryApi
         }
 
         return result.Count == 0 ? [] : result.ToArray();
-    }
-
-    private static string[] GetGrantedPermissions(PackageInfo packageInfo, string packageName)
-    {
-        return GetPermissionsByGrantState(packageInfo, packageName, true);
-    }
-
-    private static string[] GetDeniedPermissions(PackageInfo packageInfo, string packageName)
-    {
-        return GetPermissionsByGrantState(packageInfo, packageName, false);
-    }
-
-    private static string[] GetPermissionsByGrantState(PackageInfo packageInfo, string packageName, bool granted)
-    {
-        if (packageInfo.RequestedPermissions is not { Count: > 0 } permissions)
-        {
-            return [];
-        }
-
-        if (packageInfo.RequestedPermissionsFlags is not { Count: > 0 } flags)
-        {
-            Log.Debug(LogTag, $"Runtime permission grant flags unavailable. package={packageName}.");
-            return [];
-        }
-
-        var count = Math.Min(permissions.Count, flags.Count);
-        if (permissions.Count != flags.Count)
-            Log.Debug(
-                LogTag,
-                $"Runtime permission flag count mismatch. package={packageName}, permissions={permissions.Count}, flags={flags.Count}.");
-
-        var result = new List<string>(count);
-        for (var index = 0; index < count; index++)
-        {
-            var permission = permissions[index];
-            if (string.IsNullOrWhiteSpace(permission)) continue;
-
-            var isGranted = (flags[index] & RequestedPermissionGrantedFlag) != 0;
-            if (isGranted == granted) result.Add(permission);
-        }
-
-        return result.ToArray();
     }
 
     private static SpecialAccessSnapshot ReadSpecialAccessSnapshot(Context context)

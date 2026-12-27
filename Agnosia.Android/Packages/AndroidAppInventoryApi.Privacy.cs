@@ -102,12 +102,13 @@ public static partial class AndroidAppInventoryApi
 
     private static AppPermissionRiskAnalysis AddPrivacyEvidence(Context context, PackageManager manager,
         PackageInfo package, ApplicationInfo app, string name, AppPermissionRiskInput input,
-        AppPermissionRiskAnalysis baseline, bool? analyzeCode, CancellationToken token, RiskCatalogPass? catalog)
+        PackagePermissionSnapshot snapshot, AppPermissionRiskAnalysis baseline, bool? analyzeCode,
+        CancellationToken token, RiskCatalogPass? catalog)
     {
-        var requested = package.RequestedPermissions ?? [];
-        var flags = package.RequestedPermissionsFlags;
+        var requested = snapshot.Requested;
+        var flags = snapshot.Flags;
         var explicitRequests = requested.Where((_, index) => !OperatingSystem.IsAndroidVersionAtLeast(34)
-            || flags is null || index >= flags.Count ||
+            || index >= flags.Length ||
             (flags[index] & (int)RequestedPermission.Implicit) == 0);
         var permissions = PrivacyAssessment.DeclaredRequests(explicitRequests);
         var relevant = PrivacyAssessment.RelevantRequests(permissions, input.DeviceSdkVersion,
