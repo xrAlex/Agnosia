@@ -345,9 +345,15 @@ public sealed class AgnosiaFileShuttleService : Service
             throw new System.IO.IOException("Android could not read the File Shuttle directory.");
 
         var result = new List<AgnosiaFileShuttleDocumentInfo>(children.Length);
+        var rootPath = Environment.ExternalStorageDirectory?.CanonicalPath;
+        if (rootPath is null) return result;
+
         foreach (var child in children)
-            if (IsWithinExternalStorage(child))
-                result.Add(CreateDocumentInfo(child));
+        {
+            var canonicalPath = child.CanonicalPath;
+            if (AgnosiaFileShuttleContract.IsWithinStorage(canonicalPath, rootPath))
+                result.Add(CreateDocumentInfo(child, canonicalPath, rootPath));
+        }
 
         return result
             .OrderBy(static info => info.MimeType == DocumentsContract.Document.MimeTypeDir ? 0 : 1)
@@ -467,11 +473,15 @@ public sealed class AgnosiaFileShuttleService : Service
                || child.CanonicalPath.StartsWith(parentCanonical, StringComparison.Ordinal);
     }
 
-    private AgnosiaFileShuttleDocumentInfo CreateDocumentInfo(File file)
+    private AgnosiaFileShuttleDocumentInfo CreateDocumentInfo(File file) =>
+        CreateDocumentInfo(file, file.CanonicalPath, Environment.ExternalStorageDirectory?.CanonicalPath);
+
+    private AgnosiaFileShuttleDocumentInfo CreateDocumentInfo(File file, string canonicalPath, string? rootPath)
     {
         var isDirectory = file.IsDirectory;
-        var mimeType = isDirectory ? DocumentsContract.Document.MimeTypeDir : GetMimeType(file);
-        var documentId = AgnosiaFileShuttleContract.DocumentId(file.CanonicalPath, Environment.ExternalStorageDirectory?.CanonicalPath);
+        var name = file.Name;
+        var mimeType = isDirectory ? DocumentsContract.Document.MimeTypeDir : GetMimeType(name);
+        var documentId = AgnosiaFileShuttleContract.DocumentId(canonicalPath, rootPath);
         var isRoot = documentId == AgnosiaFileShuttleContract.DummyRoot;
         var flags = isDirectory
             ? DocumentContractFlags.DirSupportsCreate
@@ -484,7 +494,7 @@ public sealed class AgnosiaFileShuttleService : Service
 
         return new AgnosiaFileShuttleDocumentInfo(
             documentId,
-            isRoot ? "Agnosia" : file.Name,
+            isRoot ? "Agnosia" : name,
             mimeType,
             isDirectory ? 0 : file.Length(),
             file.LastModified(),
@@ -588,14 +598,14 @@ public sealed class AgnosiaFileShuttleService : Service
 
     private static bool IsWithinExternalStorage(File file, string rootPath)
     {
-        var canonical = file.CanonicalPath;
-        return string.Equals(canonical, rootPath, StringComparison.Ordinal)
-               || canonical.StartsWith(rootPath.TrimEnd('/') + "/", StringComparison.Ordinal);
+        return AgnosiaFileShuttleContract.IsWithinStorage(file.CanonicalPath, rootPath);
     }
 
-    private static string GetMimeType(File file)
+    private static string GetMimeType(File file) => GetMimeType(file.Name);
+
+    private static string GetMimeType(string name)
     {
-        var extension = Path.GetExtension(file.Name).TrimStart('.').ToLowerInvariant();
+        var extension = Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
         var mimeType = string.IsNullOrWhiteSpace(extension)
             ? null
             : MimeTypeMap.Singleton?.GetMimeTypeFromExtension(extension);

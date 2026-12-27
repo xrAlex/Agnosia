@@ -49,6 +49,10 @@ internal static class AgnosiaFileShuttleContract
 
     public static string DocumentId(string canonicalPath, string? storageRoot) =>
         string.Equals(canonicalPath, storageRoot, StringComparison.Ordinal) ? DummyRoot : canonicalPath;
+
+    public static bool IsWithinStorage(string canonicalPath, string storageRoot) =>
+        string.Equals(canonicalPath, storageRoot, StringComparison.Ordinal)
+        || canonicalPath.StartsWith(storageRoot.TrimEnd('/') + "/", StringComparison.Ordinal);
 }
 
 // The two profiles share Android's monotonic elapsedRealtime clock, including time asleep.

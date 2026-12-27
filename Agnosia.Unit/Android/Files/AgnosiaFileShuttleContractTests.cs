@@ -35,4 +35,17 @@ public sealed class AgnosiaFileShuttleContractTests
         Assert.Equal(AgnosiaFileShuttleContract.DummyRoot, AgnosiaFileShuttleContract.DocumentId(root, root));
         Assert.Equal(nested, AgnosiaFileShuttleContract.DocumentId(nested, root));
     }
+
+    [Theory]
+    [InlineData("/storage/emulated/10", "/storage/emulated/10", true)]
+    [InlineData("/storage/emulated/10/Download/file.txt", "/storage/emulated/10", true)]
+    [InlineData("/storage/emulated/10/Download", "/storage/emulated/10/", true)]
+    [InlineData("/storage/emulated/100/Download", "/storage/emulated/10", false)]
+    [InlineData("/storage/emulated/0/Download", "/storage/emulated/10", false)]
+    [InlineData("/storage/emulated/10-backup", "/storage/emulated/10", false)]
+    public void Canonical_paths_must_be_inside_the_storage_root(
+        string canonicalPath, string storageRoot, bool expected)
+    {
+        Assert.Equal(expected, AgnosiaFileShuttleContract.IsWithinStorage(canonicalPath, storageRoot));
+    }
 }
