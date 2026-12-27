@@ -63,6 +63,47 @@ public sealed class DashboardWorkspaceSnapshotTests
     }
 
     [Fact]
+    public async Task Inventory_started_before_a_freeze_cannot_restore_the_old_state()
+    {
+        var work = TestSnapshots.App(ProfileKind.Work);
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            AppInventory = new([], [work])
+        };
+        var viewModel = TestWorkspaceFactory.Create(services);
+        await viewModel.EnsureInitializedAsync();
+        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory, "Initial inventory should load.");
+        viewModel.SelectWorkCommand.Execute(null);
+        var card = Assert.Single(viewModel.VisibleApps);
+        var pending = new TaskCompletionSource<DashboardAppInventorySnapshot>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken staleRead = default;
+        services.LoadAppInventoryHandler = (_, cancellation) =>
+        {
+            staleRead = cancellation;
+            return pending.Task;
+        };
+        await viewModel.RefreshCommand.ExecuteAsync(null);
+        Assert.False(viewModel.HasCurrentOverviewInventory);
+
+        services.LoadAppInventoryHandler = null;
+        services.AppInventory = new([], [work with { IsHidden = true, IsIsolationEnabled = true, Label = "Updated" }]);
+        await card.ToggleFrozenCommand.ExecuteAsync(null);
+        Assert.True(card.IsHidden);
+        Assert.True(staleRead.IsCancellationRequested);
+        pending.SetResult(new([], [work]));
+        await AsyncAssert.EventuallyAsync(() => viewModel.HasCurrentOverviewInventory, "Refresh should finish.");
+
+        Assert.Same(card, Assert.Single(viewModel.VisibleApps));
+        Assert.True(card.IsHidden);
+        Assert.True(card.IsAgnosiaManaged);
+        Assert.Equal("Updated", card.Label);
+        Assert.Equal("Ok", viewModel.StatusMessage);
+        Assert.False(viewModel.StatusIsError);
+    }
+
+    [Fact]
     public async Task Inventory_refresh_publishes_changed_order_and_removes_stale_cards()
     {
         var first = TestSnapshots.App(ProfileKind.Personal, "test.first", "First");

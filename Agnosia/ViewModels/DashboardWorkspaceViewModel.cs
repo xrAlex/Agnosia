@@ -1825,6 +1825,10 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     {
         app.ApplySnapshot(updateLocalSnapshot(app.Snapshot));
         NotifyOverviewMetricsChanged();
+
+        // A read already in flight may still contain the state from before this command.
+        if (IsInventoryLoadInProgress && _lastProfileSnapshot is { } profile)
+            StartInventoryLoad(profile, showProgress: IsInventoryLoading);
     }
 
     private async Task RefreshAfterStaleInstallSourceAsync(string statusMessage)
