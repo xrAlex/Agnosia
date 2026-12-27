@@ -5,11 +5,12 @@ namespace Agnosia.Android.Services;
 // Owned by one monitor loop. A cancelled loop may still be inside QueryEvents when its replacement starts.
 internal sealed class HiddenAppUsageSession(
     string packageName, DateTimeOffset startedAt, DateTimeOffset? profileStoppedAt = null,
-    long? restoredShareStartedAt = null, bool hasSystemIntentResolver = false)
+    long? restoredShareStartedAt = null, bool hasSystemIntentResolver = false, Func<string, bool>? isSystemPackage = null,
+    Func<string, string, bool>? isDocumentPicker = null)
 {
     private static readonly TimeSpan Lookback = TimeSpan.FromMinutes(10);
     private readonly HiddenAppUsageObservationReducer _reducer =
-        new(packageName, startedAt, restoredShareStartedAt, hasSystemIntentResolver);
+        new(packageName, startedAt, restoredShareStartedAt, hasSystemIntentResolver, isSystemPackage, isDocumentPicker);
     private DateTimeOffset? _firstObservationAfterStop;
     private long _nextQueryBegin = startedAt.AddSeconds(-2).ToUnixTimeMilliseconds();
 

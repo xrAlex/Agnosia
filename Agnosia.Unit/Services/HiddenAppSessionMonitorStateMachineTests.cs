@@ -1,3 +1,4 @@
+using Agnosia.Android.Services;
 using Agnosia.Services;
 using Xunit;
 
@@ -101,6 +102,25 @@ public sealed class HiddenAppSessionMonitorStateMachineTests
         Assert.Equal(HiddenAppSessionMonitorPhase.InactiveCandidate, pending.Phase);
         Assert.Equal("confirmed_inactivity_delay_pending", pending.DecisionReason);
         Assert.Equal(TimeSpan.FromSeconds(8), pending.InactiveFor);
+    }
+
+    [Fact]
+    public void Return_and_new_stop_between_polls_restart_the_delay_but_a_late_destroy_does_not()
+    {
+        var machine = CreateStateMachine();
+        var reducer = new HiddenAppUsageObservationReducer("target", StartedAt);
+        HiddenAppUsageEvent Event(int ms, int type) =>
+            new(StartedAt.AddMilliseconds(ms).ToUnixTimeMilliseconds(), type, "target", "Main");
+        machine.MoveNext(StartedAt.AddSeconds(2), true,
+            reducer.Reduce([Event(100, 1), Event(800, 2), Event(1000, 23)]));
+        var returned = reducer.Reduce([Event(10700, 1), Event(10800, 2), Event(10900, 23)]);
+        var pending = machine.MoveNext(StartedAt.AddSeconds(11), true, returned);
+        Assert.Equal(HiddenAppSessionTransitionAction.KeepAlive, pending.Action);
+        Assert.Equal(TimeSpan.FromMilliseconds(100), pending.InactiveFor);
+        var destroyed = reducer.Reduce([Event(19000, 24)]);
+        var completed = machine.MoveNext(StartedAt.AddMilliseconds(20900), true, destroyed);
+        Assert.Equal(HiddenAppSessionTransitionAction.Complete, completed.Action);
+        Assert.Equal(TimeSpan.FromSeconds(10), completed.InactiveFor);
     }
 
     // Проверяет, что системный экран, открытый из target-приложения, продлевает сессию.

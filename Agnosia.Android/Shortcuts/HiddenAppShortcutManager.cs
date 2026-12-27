@@ -146,18 +146,12 @@ internal static class HiddenAppShortcutManager
             intent.GetBooleanExtra(AndroidCommandContract.ExtraIsSystem, false));
     }
 
-    public static Intent CreateInternalLaunchIntent(string packageName,
-        string? targetActivity = null,
-        string? label = null)
+    public static Intent CreateInternalLaunchIntent(string packageName, string? label = null)
     {
         var storedMetadata = ReadMetadata(packageName);
 
         var intent = new Intent(AgnosiaActions.LaunchAppProxy);
         intent.PutExtra(ExtraPackageName, packageName);
-
-        var effectiveTargetActivity = targetActivity ?? storedMetadata?.TargetActivity;
-        if (!string.IsNullOrWhiteSpace(effectiveTargetActivity))
-            intent.PutExtra(ExtraTargetActivity, effectiveTargetActivity);
 
         var effectiveLabel = label ?? storedMetadata?.Label;
         if (!string.IsNullOrWhiteSpace(effectiveLabel)) intent.PutExtra(ExtraLabel, effectiveLabel);
@@ -183,7 +177,6 @@ internal static class HiddenAppShortcutManager
             var storedMetadata = ReadMetadata(packageName);
             request = new HiddenAppLaunchRequest(
                 packageName,
-                intent.GetStringExtra(ExtraTargetActivity) ?? storedMetadata?.TargetActivity,
                 intent.GetStringExtra(ExtraLabel) ?? storedMetadata?.Label ?? packageName,
                 intent.GetBooleanExtra(AndroidCommandContract.ExtraIsSystem, storedMetadata?.IsSystem == true));
             return true;
@@ -197,17 +190,8 @@ internal static class HiddenAppShortcutManager
         if (string.IsNullOrWhiteSpace(shortcutPackage) || string.IsNullOrWhiteSpace(shortcutToken))
             return false;
 
-        var pinnedMetadata = ReadMetadata(shortcutPackage);
-        if (pinnedMetadata is null || !string.Equals(pinnedMetadata.Token, shortcutToken, StringComparison.Ordinal))
-            return false;
-
-        request = new HiddenAppLaunchRequest(
-            pinnedMetadata.TargetPackage,
-            pinnedMetadata.TargetActivity,
-            pinnedMetadata.Label,
-            pinnedMetadata.IsSystem);
-
-        return true;
+        return HiddenAppLaunchRequest.TryFromPinnedShortcut(
+            shortcutPackage, shortcutToken, ReadMetadata(shortcutPackage), out request);
     }
 
     public static void HandlePinnedShortcutConfirmation(Context context, string packageName)
@@ -303,9 +287,6 @@ internal static class HiddenAppShortcutManager
         launchIntent.SetAction(AgnosiaActions.LaunchHiddenAppShortcut);
         launchIntent.PutExtra(ExtraPackageName, metadata.TargetPackage);
         launchIntent.PutExtra(ExtraShortcutToken, metadata.Token);
-
-        if (!string.IsNullOrWhiteSpace(metadata.TargetActivity))
-            launchIntent.PutExtra(ExtraTargetActivity, metadata.TargetActivity);
 
         launchIntent.AddFlags(ActivityFlags.NewTask | ActivityFlags.ClearTop);
 

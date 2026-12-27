@@ -38,6 +38,7 @@
     <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
         <Compile Remove="**\*.cs"/>
         <Compile Include="Activities\HiddenAppLaunchPreflight.cs"/>
+        <Compile Include="Shortcuts\HiddenAppShortcutModels.cs"/>
         <Compile Include="Activities\NewPackageInstallRecovery.cs"/>
         <Compile Include="Activities\PackageCopyPreflight.cs"/>
         <Compile Include="Activities\PackageInstallerFeedback.cs"/>
@@ -118,6 +119,7 @@
         <Compile Include="Platform\WorkAppFrozenCallbackPayload.cs"/>
         <Compile Include="Platform\IntentSignatureValueEncoder.cs"/>
         <Compile Include="Platform\AndroidPackageAccessPolicy.cs"/>
+        <Compile Include="Platform\WorkProfileSystemComponentPolicy.cs"/>
         <Compile Include="Packages\PackageLaunchability.cs"/>
         <Compile Include="Services\HiddenAppUsageEventPolicy.cs"/>
         <Compile Include="Services\HiddenAppUsageObservationReducer.cs"/>

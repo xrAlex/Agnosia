@@ -350,7 +350,9 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         var usage = new HiddenAppUsageSession(session.PackageName, startedAt, profileStoppedAt,
             session.ShareDelay?.StartedAtUnixTimeMilliseconds,
             AndroidWorkProfilePackageClassifier.IsSystemPackage(
-                PackageManager, HiddenAppUsageObservationReducer.IntentResolverPackage));
+                PackageManager, HiddenAppUsageObservationReducer.IntentResolverPackage),
+            package => AndroidWorkProfilePackageClassifier.IsSystemPackage(PackageManager, package),
+            WorkProfileSystemComponents.CreateDocumentPickerCheck(PackageManager));
         var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
         var countdown = session.ShareDelay?.Remaining(SystemClock.ElapsedRealtime()) > TimeSpan.Zero;
         var stateMachine = new HiddenAppSessionMonitorStateMachine(

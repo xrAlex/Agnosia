@@ -180,6 +180,24 @@ Agnosia проверяет profile owner и применяет политики
 
 Проверка профиля не ограничивается одним флагом. `AndroidWorkProfileDiagnosticsReader` смотрит на `UserManager`, quiet mode, состояние запуска пользователя, сохранённый serial и доступность DPM cross-profile target. После этого `AndroidProfileCommandGateway` выполняет `ProfilePing` через `AndroidCommandCenter`: в автоматическом режиме сначала через Provider, а при допустимом сбое через подписанный `DummyActivity`, который открывается системным DPM intent-forwarder. Activity-result подписывается HMAC вместе с `correlationId`, видом команды и Android result code, а gateway при несовпадении любого поля завершает запрос fail closed. Отдельного silent service и автоматической ротации потерянного ключа нет: при отсутствии ключа профиль требует повторной настройки. Если версия APK в рабочем профиле отличается от личной, `AndroidDashboardReader` пытается обновить Agnosia в рабочем профиле через тот же package-install поток.
 
+### Восстановление системных компонентов рабочего профиля
+
+При создании профиля и повторном применении политик, в том числе после `MY_PACKAGE_REPLACED`, `AndroidStartup` вызывает `WorkProfileSystemComponents.TryEnsure` после `EnforceUserRestrictions`. Проверка выполняется в управляемом профиле, владельцем которого является Agnosia. Для поиска используются сведения PackageManager текущего пользователя, включая отсутствующие у него системные пакеты. Модель устройства и название прошивки не учитываются.
+
+| Функция | Условия выбора системного пакета |
+|---|---|
+| NFC | Устройство поддерживает NFC, на Android 15+ нет запрета радиомодуля. Среди обладателей `DISPATCH_NFC_MESSAGE` ищется служба с `android.uid.nfc` и собственными запросами `DISPATCH_NFC_MESSAGE` и `NFC_HANDOVER_STATUS` в манифесте. |
+| Выбор документов | Один локальный пакет поддерживает [открытие, создание и выбор каталога](https://developer.android.com/training/data-storage/shared/documents-files) и запрашивает `MANAGE_DOCUMENTS`. Межпрофильные перенаправления исключаются. Монитор сессии распознаёт зарегистрированный экран выбора, его `activity-alias` и целевой экран. Соседние внутренние окна того же пакета могут продолжить активный выбор до выхода из него. |
+| Локальные документы | Провайдер `com.android.externalstorage.documents` с защитой чтения и записи через `MANAGE_DOCUMENTS`. |
+| Загрузки и медиахранилище | Поставщик `downloads` или `media` в одном системном пакете с соответствующим защищённым провайдером `com.android.providers.downloads.documents` или `com.android.providers.media.documents`. |
+| WebView | При поддержке WebView и отсутствии [текущего движка](https://developer.android.com/reference/android/webkit/WebView#getCurrentWebViewPackage()) проверяется [конфигурация прошивки](https://android.googlesource.com/platform/frameworks/base/+/master/core/res/res/xml/config_webview_packages.xml). Восстанавливается единственный системный поставщик с `availableByDefault="true"` и метаданными `com.android.webview.WebViewLibrary`. При отсутствии ресурса или наличии у пакета ярлыка либо обработчика веб-ссылок проверка завершается без установки. |
+
+`WorkProfileSystemComponentPolicy` проверяет системный флаг и состояние пакета перед вызовом [DevicePolicyManager.enableSystemApp](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#enableSystemApp(android.content.ComponentName,%20java.lang.String)). Установленные, отключённые, приостановленные и скрытые пакеты пропускаются. Agnosia не снимает скрытие и не меняет состояние отдельных компонентов. После вызова проверяется [FLAG_INSTALLED](https://developer.android.com/reference/android/content/pm/ApplicationInfo#FLAG_INSTALLED). Отказ Android не прерывает проверку остальных служб. Недоступные или неоднозначные кандидаты пропускаются. Полное удаление системного пакета для пользователя через ADB может выглядеть так же, как отсутствие при создании профиля.
+
+На OnePlus с Android 17 отсутствие `com.android.nfc` привело к ошибке `Own package not found for user` и пропуску служб эмуляции карт рабочего профиля. Их регистрацию и приоритет активного приложения определяет Android. Agnosia не запрашивает разрешение NFC и не назначает кошелёк. Правило межпрофильного взаимодействия для Сбера действует независимо.
+
+Подтверждение установки не гарантирует немедленного запуска службы. На эмуляторах Android 15 и 17 после принудительного удаления и возврата MediaProvider раздел рабочего профиля подключился при следующем запуске профиля. На Android 12 DownloadProvider может использовать общий процесс с MTP. Поэтому пакет загрузок проверяется до остальных файловых служб. Agnosia не останавливает системные процессы и не перезапускает профиль.
+
 ### Создание через root
 
 Третий путь онбординга: `StartDirectProvisioningCommand` → `IOnboardingPlatformService.StartDirectProvisioningAsync` → `AndroidProvisioningCoordinator` → `DirectProfileProvisioningWorkflow`. Все способы создания используют общий запрет одновременного запуска. Root-путь проверяет `su` через `id -u` и не зависит от `IsProvisioningAllowed` для системного мастера.
@@ -486,24 +504,24 @@ AndroidDashboardReader.LoadAppInventoryAsync()
    └─ вызвать ShortcutManager.requestPinShortcut()
 ```
 
-Нажатие на ярлык запускает не само приложение напрямую, а внутренний маршрут:
+При нажатии на закреплённый ярлык Agnosia проверяет пакет и токен в личном профиле и передаёт подписанную команду в рабочий профиль.
 
 ```text
 Pinned shortcut
    ▼
 личный профиль
    ▼
-DummyActivity / UnfreezeAndLaunch
+ProxyActivity / LaunchHiddenAppShortcut
    ▼
 рабочий профиль
    ▼
-ProxyActivity
+ProxyActivity / LaunchAppProxy
    ├─ показывает скрытое приложение
-   ├─ запускает target activity
+   ├─ запрашивает актуальный экран запуска у Android и открывает его
    └─ стартует HiddenAppSessionMonitorService
 ```
 
-Так Agnosia может открыть приложение, которое было скрыто через device policy, и затем вернуть его в скрытое состояние. До подтверждённого `StartActivity` и запуска monitor unhide считается незавершённой транзакцией: missing launcher, suspended state, отсутствие PackageManager или исключение немедленно возвращают исходное hidden-состояние. Для пакетов без front-door Activity кнопка Launch не показывается.
+После разморозки `ProxyActivity` получает актуальный [getLaunchIntentForPackage](https://developer.android.com/reference/android/content/pm/PackageManager#getLaunchIntentForPackage(java.lang.String)) в рабочем профиле. Старые ярлыки и сохранённые метаданные могут содержать прежнюю `targetActivity`. При запуске это поле игнорируется, поскольку обновление приложения может переименовать или удалить Activity. Если Android не нашёл экран запуска или запуск не удался, Agnosia возвращает исходное состояние изоляции. Для пакетов без стартового экрана кнопка запуска не показывается.
 
 Метаданные ярлыка хранятся в `SharedPreferences` под ключом `hidden_shortcut_metadata:{package}`. В них лежат shortcut id, package name, target activity, label, base64-иконка и случайный token. При запуске pinned shortcut `ProxyActivity` проверяет token, поэтому произвольный intent с тем же action не должен открыть скрытое приложение. Перед созданием или обновлением ярлыка рабочий профиль обязан подтвердить скрытие пакета. Только после этого Agnosia обновляет закреплённый ярлык через `ShortcutManager.updateShortcuts()` или просит launcher подтвердить новый; `ShortcutPinReceiver` лишь сообщает об успешном закреплении и больше не запускает фоновую межпрофильную команду.
 
@@ -532,6 +550,12 @@ Completed → setApplicationHidden(..., true)
 ```
 
 Свежий STOPPED/DESTROYED целевой Activity с timestamp не раньше начала текущей сессии может перевести WaitingForTargetForeground прямо в InactiveCandidate, даже если RESUMED пропущен. HiddenAppUsageObservationReducer учитывает порядок timestamp, повторную доставку, остановку старой Activity и системные переходы; отсутствие событий или разрешения не создаёт доказательство сворачивания. Подтверждение попытки StartActivity не выставляет фиктивный foreground.
+
+Публичный [UsageEvents.Event](https://developer.android.com/reference/android/app/usage/UsageEvents.Event) сообщает имя пакета и класс Activity. Два экземпляра одного класса выглядят одинаково. Если после паузы первого экземпляра второй успел открыться до остановки первого, монитор сохраняет состояние нового окна и игнорирует запоздавшую остановку прежнего. Если в первые 3 секунды поверх нового окна появился диалог и пришёл `STOPPED`, монитор относит его и последующий `DESTROYED` к предыдущему экземпляру. Следующая остановка учитывается отдельно. Это эвристика, идентификаторы экземпляров из `dumpsys` приложению недоступны.
+
+Монитор распознаёт прямой переход в системный Google Play (`com.android.vending`), когда магазин открывается в течение 3 секунд после паузы исходного окна, до его остановки и без промежуточного приложения. Статус системного пакета проверяется через PackageManager. Проверка также нужна для диалогов производителя, распознаваемых по имени класса. Переходы между экранами магазина и возврат из системного входа сохраняют сеанс. Обычные сторонние приложения такого исключения не получают.
+
+При нажатии «Домой» рабочий профиль может не увидеть запуск личного лаунчера. Если исходное окно уже остановлено, отсчёт начинается при завершении связанного системного окна. Если пользователь успел вернуться и снова свернуть приложение между двумя запросами, `LastActiveAt` позволяет начать новый отсчёт. Повторное событие уничтожения без возврата оставляет прежний срок.
 
 В Debug-сборке первые две минуты ожидания foreground контрольный запрос от начала сессии минус две секунды выполняется не чаще раза в пять секунд. Он логирует user/session/launch ID, границы запросов и до 32 последних событий целевого пакета с признаком присутствия в обычном запросе. Контрольный запрос не меняет cursor и результат наблюдения. Потеря событий из-за cursor пока не подтверждена; изменение окна запросов не выдаётся за доказанное исправление.
 

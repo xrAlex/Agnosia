@@ -2,11 +2,27 @@ namespace Agnosia.Android.Shortcuts;
 
 internal sealed record HiddenAppLaunchRequest(
     string PackageName,
-    string? TargetActivity,
     string DisplayName,
     bool IsSystem)
 {
-    public static HiddenAppLaunchRequest Empty { get; } = new(string.Empty, null, string.Empty, false);
+    public static HiddenAppLaunchRequest Empty { get; } = new(string.Empty, string.Empty, false);
+
+    public static bool TryFromPinnedShortcut(
+        string packageName,
+        string? token,
+        HiddenAppShortcutMetadata? metadata,
+        out HiddenAppLaunchRequest request)
+    {
+        request = Empty;
+        if (metadata is null || string.IsNullOrWhiteSpace(packageName) || string.IsNullOrWhiteSpace(token)
+            || !string.Equals(metadata.TargetPackage, packageName, StringComparison.Ordinal)
+            || !string.Equals(metadata.Token, token, StringComparison.Ordinal))
+            return false;
+
+        // Pinned metadata can outlive the launcher activity of the installed app version.
+        request = new HiddenAppLaunchRequest(packageName, metadata.Label, metadata.IsSystem);
+        return true;
+    }
 }
 
 internal sealed record ShortcutFreezePreparationResult(

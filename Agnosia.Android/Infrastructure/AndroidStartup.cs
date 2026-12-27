@@ -49,6 +49,7 @@ internal static class AndroidStartup
             MainActivity.LauncherActivityName,
             enableLauncher);
         AgnosiaUtilities.EnforceUserRestrictions(context, typeof(AgnosiaDeviceAdminReceiver));
+        WorkProfileSystemComponents.TryEnsure(context, typeof(AgnosiaDeviceAdminReceiver));
         LockdownVpnController.EnsureEnabledPolicy(context, typeof(AgnosiaDeviceAdminReceiver));
         MarkWorkProfilePoliciesRefreshed();
     }

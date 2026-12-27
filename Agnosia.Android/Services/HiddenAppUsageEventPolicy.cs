@@ -14,6 +14,11 @@ internal static class HiddenAppUsageEventPolicy
         return eventType == ActivityResumed;
     }
 
+    public static bool IsPaused(int eventType)
+    {
+        return eventType == ActivityPaused;
+    }
+
     public static bool IsLifecycleTransition(int eventType)
     {
         return eventType is ActivityResumed or ActivityPaused or ActivityStopped or ActivityDestroyed;
@@ -23,6 +28,9 @@ internal static class HiddenAppUsageEventPolicy
     {
         return eventType is ActivityStopped or ActivityDestroyed;
     }
+
+    public static bool IsDestroyAfterStop(int previous, int current) =>
+        previous == ActivityStopped && current == ActivityDestroyed;
 
     public static bool CanStartDelegatedFlow(int eventType)
     {

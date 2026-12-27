@@ -98,7 +98,7 @@ public sealed class ProxyActivity : Activity
 
         Log.Debug(
             LogTag,
-            $"Proxy launch request accepted. package={request.PackageName}, targetActivity={request.TargetActivity ?? "<none>"}, displayName={request.DisplayName}.");
+            $"Proxy launch request accepted. package={request.PackageName}, displayName={request.DisplayName}.");
         _ = Task.Run(() => RunProxyFlowAsync(flow));
     }
 
@@ -587,10 +587,7 @@ public sealed class ProxyActivity : Activity
         cancellationToken.ThrowIfCancellationRequested();
         launchId ??= Guid.NewGuid().ToString("N");
 
-        var proxyIntent = HiddenAppShortcutManager.CreateInternalLaunchIntent(
-            request.PackageName,
-            request.TargetActivity,
-            request.DisplayName);
+        var proxyIntent = HiddenAppShortcutManager.CreateInternalLaunchIntent(request.PackageName, request.DisplayName);
         proxyIntent.PutExtra(AndroidCommandContract.ExtraIsSystem, IsSystemWorkProfileRequest(request));
         proxyIntent.PutExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, !isolated);
         if (isolated)
@@ -649,11 +646,9 @@ public sealed class ProxyActivity : Activity
 
     private Intent? CreateLaunchIntent(HiddenAppLaunchRequest request)
     {
+        // Resolve in the work profile after unfreezing. An update may have renamed the entry point.
         var launchIntent = PackageManager?.GetLaunchIntentForPackage(request.PackageName);
         if (launchIntent is null) return null;
-
-        if (!string.IsNullOrWhiteSpace(request.TargetActivity))
-            launchIntent.SetComponent(new ComponentName(request.PackageName, request.TargetActivity));
 
         const ActivityFlags flagsToClear = ActivityFlags.NoAnimation;
         launchIntent.SetFlags(launchIntent.Flags & ~flagsToClear);

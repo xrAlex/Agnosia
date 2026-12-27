@@ -90,7 +90,10 @@ internal sealed class HiddenAppSessionMonitorStateMachine
         if (observation.ConfirmedInactive
             && observation.InactiveSince is { } confirmedAt && confirmedAt >= _startedAt && confirmedAt <= now)
         {
-            _inactiveSince ??= observation.InactiveSince ?? now;
+            // A whole return and exit can fit between two polls. A late DESTROYED
+            // without intervening activity must not restart the original delay.
+            if (_inactiveSince is null || observation.LastActiveAt > _inactiveSince && observation.LastActiveAt <= confirmedAt)
+                _inactiveSince = confirmedAt;
             _phase = HiddenAppSessionMonitorPhase.InactiveCandidate;
             var inactiveFor = now - _inactiveSince.Value;
             if (inactiveFor < _userBackgroundHideDelay)
@@ -275,4 +278,5 @@ internal sealed record SessionObservation(
     bool ConfirmedInactive,
     DateTimeOffset? InactiveSince,
     bool SawTargetForeground,
-    bool IsSystemDelegatedFlow);
+    bool IsSystemDelegatedFlow,
+    DateTimeOffset? LastActiveAt = null);
