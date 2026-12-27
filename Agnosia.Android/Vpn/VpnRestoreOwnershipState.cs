@@ -49,6 +49,16 @@ internal sealed record VpnRestoreOwnershipState(
         return this with { RestoreRequired = true };
     }
 
+    public VpnRestoreOwner? GetRetryOwner()
+    {
+        if (!RestoreRequired) return null;
+        if (RestoreReady || PendingLaunchDispatched) return PendingOwner ?? ActiveOwner;
+
+        // The first takeover can disconnect the VPN before the launch is dispatched.
+        // An inherited obligation remains with the previous session until dispatch.
+        return ActiveOwner is null && !AcceptLegacyCallback ? PendingOwner : null;
+    }
+
     public VpnRestoreOwnershipState Commit(VpnRestoreOwner owner)
     {
         EnsurePendingOwner(owner);
@@ -67,6 +77,8 @@ internal sealed record VpnRestoreOwnershipState(
     public VpnRestoreOwnershipState Abort(VpnRestoreOwner owner)
     {
         EnsurePendingOwner(owner);
+        // A failed initial retry registration must not leave an ownerless obligation.
+        if (ActiveOwner is null && !AcceptLegacyCallback) return Empty;
         return this with { PendingOwner = null, PendingLaunchDispatched = false };
     }
 

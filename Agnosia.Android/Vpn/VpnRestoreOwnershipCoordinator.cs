@@ -51,6 +51,8 @@ internal sealed class VpnRestoreOwnershipCoordinator
     private readonly Func<VpnRestoreOwner, CancellationToken, Task<OperationResult>>? _confirmRecovery;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    internal bool IsOperationInProgress => _gate.CurrentCount == 0;
+
     public VpnRestoreOwnershipCoordinator(
         Func<string?> readState,
         Action<string> writeState,
@@ -101,7 +103,9 @@ internal sealed class VpnRestoreOwnershipCoordinator
 
             var owner = new VpnRestoreOwner(_createLaunchId(), packageName);
             state = state.Begin(owner);
-            PersistState(state);
+            // An interrupted preflight must leave the previous owner's callback valid.
+            // MarkLaunchDispatched persists the replacement before sending the launch.
+            if (!state.RestoreRequired) PersistState(state);
 
             var scope = new VpnRestoreLaunchScope(
                 owner,
@@ -176,7 +180,8 @@ internal sealed class VpnRestoreOwnershipCoordinator
             if (!TryLoadState(out var state, out var loadFailure))
                 return new VpnRestoreRecoveryResult(loadFailure, false);
 
-            if (expectedOwner is not null && !Equals(state.PendingOwner ?? state.ActiveOwner, expectedOwner))
+            // A pending alarm can arrive after the same launch has already committed.
+            if (expectedOwner is not null && state.GetRetryOwner() != expectedOwner)
                 return new(OperationResult.Success("Obsolete recovery ignored."), false);
 
             if (state.RestoreReady)

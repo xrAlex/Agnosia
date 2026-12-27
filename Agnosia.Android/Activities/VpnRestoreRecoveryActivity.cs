@@ -75,8 +75,16 @@ public sealed class VpnRestoreRecoveryActivity : Activity, IAndroidActivityHost
         {
             // Retain the next attempt before calling a VPN client that may stop this process.
             var attempt = Math.Clamp(Intent?.GetIntExtra(VpnRestoreRetryScheduler.ExtraAttempt, 0) ?? 0, 0, 4) + 1;
-            VpnRestoreRetryScheduler.Schedule(this, typeof(VpnRestoreRecoveryActivity), packageName,
+            var retryScheduled = VpnRestoreRetryScheduler.Schedule(this, typeof(VpnRestoreRecoveryActivity), packageName,
                 launchId, attempt, afterDeviceRestart);
+            if (retryScheduled && !afterDeviceRestart
+                && ServiceRegistry.GetRequiredService<VpnRestoreOwnershipCoordinator>().IsOperationInProgress)
+            {
+                // Do not leave this Activity in front of a consent dialog while the launch holds the gate.
+                // The next attempt is already scheduled and a successful launch will cancel it.
+                Finish();
+                return;
+            }
             result = afterDeviceRestart
                 ? await WorkAppFrozenHandler.RecoverAfterDeviceRestartAndHideOverlayAsync(
                         this,
@@ -123,7 +131,7 @@ public sealed class VpnRestoreRecoveryActivity : Activity, IAndroidActivityHost
         if (recovery.RestoreSucceeded) WorkAppFrozenHandler.HideOverlay(this, LogTag);
         var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
         if (VpnRestoreOwnershipCodec.TryDeserialize(storage.GetString(StorageKeys.VpnRestoreOwnershipState), out var state)
-            && state.RestoreRequired && (state.PendingOwner ?? state.ActiveOwner) is { } owner
+            && state.GetRetryOwner() is { } owner
             && owner.LaunchId == launchId && owner.PackageName == packageName)
             return OperationResult.Failure("Рабочая сессия ещё активна или ожидает сверки; восстановление отложено.");
         return recovery.Result;

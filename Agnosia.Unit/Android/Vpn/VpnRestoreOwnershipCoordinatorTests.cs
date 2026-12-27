@@ -384,6 +384,70 @@ public sealed class VpnRestoreOwnershipCoordinatorTests
     }
 
     [Fact]
+    public async Task Retry_after_process_death_during_takeover_restores_only_the_interrupted_launch()
+    {
+        var owner = new VpnRestoreOwner("launch-a", "com.example.a");
+        var saved = VpnRestoreOwnershipState.Empty.Begin(owner).RequireRestore();
+        var storage = new InMemoryOwnershipStorage(saved);
+        var scheduledOwner = Assert.IsType<VpnRestoreOwner>(storage.State.GetRetryOwner());
+        var calls = new List<string>();
+        var restarted = storage.CreateCoordinator(() => "unused", (queried, _) =>
+        {
+            calls.Add(queried.LaunchId);
+            return Task.FromResult(VpnRestorePackageStateResult.Success(true, true, null));
+        });
+        Task<OperationResult> Restore()
+        {
+            calls.Add("restore");
+            return Task.FromResult(OperationResult.Success("restored"));
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        var result = await restarted.RecoverAsync(Restore, token, scheduledOwner);
+        var duplicate = await restarted.RecoverAsync(Restore, token, scheduledOwner);
+
+        Assert.True(result.RestoreSucceeded);
+        Assert.False(duplicate.RestoreSucceeded);
+        Assert.Equal(["launch-a", "restore"], calls);
+        Assert.Equal(VpnRestoreOwnershipState.Empty, storage.State);
+    }
+
+    [Fact]
+    public async Task Failed_retry_registration_before_takeover_leaves_no_restore_obligation()
+    {
+        string? stored = null;
+        var coordinator = new VpnRestoreOwnershipCoordinator(
+            () => stored,
+            raw =>
+            {
+                stored = raw;
+                if (VpnRestoreOwnershipCodec.TryDeserialize(raw, out var state)
+                    && state.RestoreRequired && state.PendingOwner is not null)
+                    throw new IOException("Could not schedule recovery");
+            },
+            () => stored = null, () => false, () => { });
+        var disconnected = false;
+        var restored = false;
+
+        await Assert.ThrowsAsync<IOException>(() => coordinator.ExecuteLaunchAsync("com.example.a",
+            (scope, _) =>
+            {
+                scope.MarkRestoreRequired();
+                disconnected = true;
+                return Task.FromResult(OperationResult.Success("launched"));
+            },
+            () =>
+            {
+                restored = true;
+                return Task.FromResult(OperationResult.Success("restored"));
+            }, TestContext.Current.CancellationToken));
+
+        Assert.False(disconnected);
+        Assert.False(restored);
+        Assert.Null(stored);
+    }
+
+    [Fact]
     public async Task Successful_first_launch_commits_owner_after_claiming_restore()
     {
         var storage = new InMemoryOwnershipStorage();
@@ -404,6 +468,36 @@ public sealed class VpnRestoreOwnershipCoordinatorTests
         Assert.True(storage.State.RestoreRequired);
         Assert.Equal(new VpnRestoreOwner("launch-a", "com.example.a"), storage.State.ActiveOwner);
         Assert.Null(storage.State.PendingOwner);
+    }
+
+    [Fact]
+    public async Task Interrupted_inherited_launch_keeps_the_previous_callback_valid_until_dispatch()
+    {
+        var initial = OwnedBy("first", "com.example.a");
+        var storage = new InMemoryOwnershipStorage(initial);
+        var coordinator = storage.CreateCoordinator(() => "second");
+        var token = TestContext.Current.CancellationToken;
+        VpnRestoreOwnershipState? beforeDispatch = null;
+        VpnRestoreOwnershipState? afterDispatch = null;
+
+        await coordinator.ExecuteLaunchAsync("com.example.b", (scope, _) =>
+        {
+            Assert.True(scope.HasInheritedRestoreObligation);
+            beforeDispatch = storage.State;
+            scope.MarkLaunchDispatched();
+            afterDispatch = storage.State;
+            return Task.FromResult(OperationResult.Success("launched"));
+        }, () => throw new InvalidOperationException("inherited"), token);
+
+        Assert.Equal(initial, beforeDispatch);
+        var restarted = new InMemoryOwnershipStorage(beforeDispatch);
+        var completion = await restarted.CreateCoordinator(() => "unused")
+            .AcceptCompletionAsync("com.example.a", "first", token);
+        Assert.True(completion.OwnerMatched);
+        Assert.True(restarted.State.RestoreReady);
+        Assert.NotNull(afterDispatch);
+        Assert.False(afterDispatch.MatchesCallback("com.example.a", "first"));
+        Assert.Equal(new VpnRestoreOwner("second", "com.example.b"), afterDispatch.GetRetryOwner());
     }
 
     [Fact]
@@ -663,6 +757,27 @@ public sealed class VpnRestoreOwnershipCoordinatorTests
         await coordinator.RecoverAsync(() => Task.FromResult(OperationResult.Failure("VPN not detected")), TestContext.Current.CancellationToken);
         Assert.True(storage.State.RestoreReady);
         Assert.Equal(pending, storage.State.ActiveOwner);
+    }
+
+    [Fact]
+    public async Task Late_takeover_retry_cannot_query_or_restore_a_committed_active_launch()
+    {
+        var active = OwnedBy("launch", "target");
+        var storage = new InMemoryOwnershipStorage(active);
+        var queries = 0;
+        var coordinator = storage.CreateCoordinator(() => "unused", (_, _) =>
+        {
+            queries++;
+            return Task.FromResult(VpnRestorePackageStateResult.Failure("should not query"));
+        });
+
+        var recovery = await coordinator.RecoverAsync(() => throw new InvalidOperationException("must not restore"),
+            TestContext.Current.CancellationToken, active.ActiveOwner);
+
+        Assert.True(recovery.Result.Succeeded);
+        Assert.False(recovery.RestoreSucceeded);
+        Assert.Equal(0, queries);
+        Assert.Equal(active, storage.State);
     }
 
     [Fact]

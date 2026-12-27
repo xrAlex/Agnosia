@@ -9,6 +9,35 @@ public sealed class VpnRestoreOwnershipStateTests
     private static readonly VpnRestoreOwner OwnerB = new("launch-b", "com.example.b");
 
     [Fact]
+    public void First_takeover_needs_a_retry_before_dispatch_and_until_commit()
+    {
+        var pending = VpnRestoreOwnershipState.Empty.Begin(OwnerA);
+        var takeover = pending.RequireRestore();
+        var dispatched = takeover with { PendingLaunchDispatched = true };
+        var committed = dispatched.Commit(OwnerA);
+
+        Assert.Null(pending.GetRetryOwner());
+        Assert.Null((pending with { PendingLaunchDispatched = true }).GetRetryOwner());
+        Assert.Equal(OwnerA, takeover.GetRetryOwner());
+        Assert.Equal(OwnerA, dispatched.GetRetryOwner());
+        Assert.Null(committed.GetRetryOwner());
+        Assert.Equal(OwnerA, committed.MarkRestoreReady(OwnerA.PackageName, OwnerA.LaunchId).GetRetryOwner());
+    }
+
+    [Fact]
+    public void Inherited_launch_only_needs_its_own_retry_after_dispatch()
+    {
+        var active = VpnRestoreOwnershipState.Empty.Begin(OwnerA).RequireRestore().Commit(OwnerA);
+        var pending = active.Begin(OwnerB);
+        var dispatched = pending with { PendingLaunchDispatched = true };
+
+        Assert.Null(pending.GetRetryOwner());
+        Assert.Equal(OwnerB, dispatched.GetRetryOwner());
+        Assert.Null(dispatched.Abort(OwnerB).GetRetryOwner());
+        Assert.Null(VpnRestoreOwnershipState.Legacy.Begin(OwnerB).GetRetryOwner());
+    }
+
+    [Fact]
     public void Commit_second_owner_replaces_first_without_clearing_restore_obligation()
     {
         var state = VpnRestoreOwnershipState.Empty

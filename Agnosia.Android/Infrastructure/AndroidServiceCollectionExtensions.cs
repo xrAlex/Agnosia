@@ -61,27 +61,24 @@ internal static class AndroidServiceCollectionExtensions
                 {
                     VpnRestoreOwnershipCodec.TryDeserialize(storage.GetString(StorageKeys.VpnRestoreOwnershipState), out var previous);
                     storage.SetStringDurably(StorageKeys.VpnRestoreOwnershipState, raw);
-                    if (VpnRestoreOwnershipCodec.TryDeserialize(raw, out var committed)
-                        && previous.PendingLaunchDispatched && previous.PendingOwner is { } pending
-                        && !committed.PendingLaunchDispatched && !committed.RestoreReady)
+                    if (!VpnRestoreOwnershipCodec.TryDeserialize(raw, out var state)) return;
+                    var owner = state.GetRetryOwner();
+                    if (previous.GetRetryOwner() is { } pending && pending != owner)
                         VpnRestoreRetryScheduler.Cancel(global::Android.App.Application.Context, pending.PackageName, pending.LaunchId);
-                    if (VpnRestoreOwnershipCodec.TryDeserialize(raw, out var state)
-                        && state.RestoreRequired
-                        && (state.RestoreReady || state.PendingLaunchDispatched)
-                        && (state.PendingOwner ?? state.ActiveOwner) is { } owner)
-                        if (!VpnRestoreRetryScheduler.Schedule(global::Android.App.Application.Context,
-                                typeof(Activities.VpnRestoreRecoveryActivity), owner.PackageName, owner.LaunchId,
-                                attempt: state.RestoreReady ? 0 : 1))
-                            throw new IOException("Android could not schedule VPN restoration.");
+                    if (owner is not null && !VpnRestoreRetryScheduler.Schedule(global::Android.App.Application.Context,
+                            typeof(Activities.VpnRestoreRecoveryActivity), owner.PackageName, owner.LaunchId,
+                            attempt: state.RestoreReady ? 0 : 1))
+                        throw new IOException("Android could not schedule VPN restoration.");
                 },
                 () =>
                 {
                     VpnRestoreOwnershipCodec.TryDeserialize(storage.GetString(StorageKeys.VpnRestoreOwnershipState), out var previous);
                     storage.RemoveDurably(StorageKeys.VpnRestoreOwnershipState);
                     storage.Remove(StorageKeys.RawlineRequestedLaunchId);
-                    var owner = previous.ActiveOwner ?? previous.PendingOwner;
-                    if (owner is not null)
-                        VpnRestoreRetryScheduler.Cancel(global::Android.App.Application.Context, owner.PackageName, owner.LaunchId);
+                    if (previous.PendingOwner is { } pending)
+                        VpnRestoreRetryScheduler.Cancel(global::Android.App.Application.Context, pending.PackageName, pending.LaunchId);
+                    if (previous.ActiveOwner is { } active)
+                        VpnRestoreRetryScheduler.Cancel(global::Android.App.Application.Context, active.PackageName, active.LaunchId);
                 },
                 () => storage.GetBoolean(StorageKeys.HaveActiveVpnSession),
                 () => storage.RemoveDurably(StorageKeys.HaveActiveVpnSession),
