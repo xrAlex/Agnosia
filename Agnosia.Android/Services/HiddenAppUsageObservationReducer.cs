@@ -5,8 +5,11 @@ namespace Agnosia.Android.Services;
 internal sealed record HiddenAppUsageEvent(long Timestamp, int Type, string? PackageName, string? ClassName);
 
 // One instance per launch. Only the latest relevant events are retained, never usage history.
-internal sealed class HiddenAppUsageObservationReducer(string packageName, DateTimeOffset startedAt)
+internal sealed class HiddenAppUsageObservationReducer(
+    string packageName, DateTimeOffset startedAt, long? restoredShareStartedAt = null,
+    bool hasSystemIntentResolver = false)
 {
+    public const string IntentResolverPackage = "com.android.intentresolver";
     private HiddenAppUsageEvent? _target;
     private HiddenAppUsageEvent? _foreground;
     private HiddenAppUsageEvent? _targetResume;
@@ -14,6 +17,9 @@ internal sealed class HiddenAppUsageObservationReducer(string packageName, DateT
     private long _targetPausedAt;
     private long? _delegatedForegroundAt;
     private bool _sawTarget;
+
+    public long? ShareStartedAtUnixTimeMilliseconds { get; private set; } = restoredShareStartedAt;
+    public long? FirstStopAfterPause { get; private set; }
 
     public bool HasTargetTransitionSince(DateTimeOffset time) =>
         _target is { } target && target.Timestamp >= time.ToUnixTimeMilliseconds();
@@ -29,6 +35,7 @@ internal sealed class HiddenAppUsageObservationReducer(string packageName, DateT
             {
                 if (_foreground is null || item.Timestamp >= _foreground.Timestamp)
                 {
+                    ObserveShareTransition(item);
                     _foreground = item;
                     if (_target is { } target && HiddenAppUsageEventPolicy.CanStartDelegatedFlow(target.Type)
                         && item.Timestamp >= target.Timestamp && item.Timestamp - target.Timestamp <= 15000
@@ -41,15 +48,25 @@ internal sealed class HiddenAppUsageObservationReducer(string packageName, DateT
                     if (_targetResume is null || item.Timestamp > _targetResume.Timestamp)
                     {
                         _targetResume = item;
+                        FirstStopAfterPause = null;
                     }
                 }
             }
 
             if (item.PackageName == packageName)
             {
-                if (item.Type == 2) _targetPausedAt = Math.Max(_targetPausedAt, item.Timestamp);
+                if (item.Type == 2 && item.Timestamp > _targetPausedAt)
+                {
+                    _targetPausedAt = item.Timestamp;
+                    FirstStopAfterPause = null;
+                }
                 if (HiddenAppUsageEventPolicy.IsConfirmedInvisible(item.Type))
                 {
+                    // STOPPED can precede the chooser's RESUMED. Keep it separately so a later
+                    // DESTROYED in the same query does not extend an accepted share.
+                    if (_targetResume is { } source && item.ClassName == source.ClassName
+                        && _targetPausedAt >= source.Timestamp && item.Timestamp >= _targetPausedAt)
+                        FirstStopAfterPause ??= item.Timestamp;
                     var activity = item.ClassName ?? string.Empty;
                     _activityStoppedAt[activity] = Math.Max(_activityStoppedAt.GetValueOrDefault(activity), item.Timestamp);
                     if (_activityStoppedAt.Count > 64)
@@ -92,6 +109,25 @@ internal sealed class HiddenAppUsageObservationReducer(string packageName, DateT
 
         return new(false, _foreground?.PackageName, stopped, inactiveSince, _sawTarget, false);
     }
+
+    private void ObserveShareTransition(HiddenAppUsageEvent item)
+    {
+        // QueryEvents overlaps previous batches and replays the session after process death.
+        // Only a return to the source can end one share and allow the next one.
+        if (item.PackageName == packageName && item.Timestamp > ShareStartedAtUnixTimeMilliseconds)
+            ShareStartedAtUnixTimeMilliseconds = null;
+
+        if (ShareStartedAtUnixTimeMilliseconds is null
+            && _foreground?.PackageName == packageName && _targetPausedAt >= _foreground.Timestamp
+            && item.Timestamp - _targetPausedAt is >= 0 and <= 3000
+            && IsSystemChooser(item))
+            ShareStartedAtUnixTimeMilliseconds = item.Timestamp;
+    }
+
+    private bool IsSystemChooser(HiddenAppUsageEvent item) =>
+        item.PackageName == "android" && item.ClassName == "com.android.internal.app.ChooserActivity"
+        || hasSystemIntentResolver && item.PackageName == IntentResolverPackage
+        && item.ClassName is "com.android.intentresolver.ChooserActivity" or "com.android.intentresolver.ChooserActivityLauncher";
 
     private static bool IsTransientSystemPackage(string? packageName) => packageName is
         "com.google.android.permissioncontroller" or "com.android.permissioncontroller" or "com.google.android.gms";

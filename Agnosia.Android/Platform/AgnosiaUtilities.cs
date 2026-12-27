@@ -14,6 +14,7 @@ public static class AgnosiaUtilities
 {
     private static readonly string[] ParentToManagedActions = AgnosiaActions.ParentToManagedCommandActions;
     private static readonly string[] ManagedToParentActions = AgnosiaActions.ManagedToParentCommandActions;
+    private static readonly Lock CrossProfileFiltersSync = new();
 
     public static ComponentName GetAdminComponent(Context context, Type adminReceiverType)
     {
@@ -183,16 +184,28 @@ public static class AgnosiaUtilities
         ApplyCrossProfileFileShuttleComponentState(context);
         EnsureCrossProfileCommandActionsRegistered();
 
-        if (AndroidSystemApi.GetDevicePolicyManager(context) is not { } manager) return;
+        var manager = AndroidSystemApi.GetDevicePolicyManager(context)
+                      ?? throw new InvalidOperationException("Android не предоставил управление политиками рабочего профиля.");
 
         var admin = GetAdminComponent(context, adminReceiverType);
         if (enableProfile) manager.SetProfileEnabled(admin);
 
-        manager.ClearCrossProfileIntentFilters(admin);
-
-        foreach (var action in ParentToManagedActions) AddParentToManagedCrossProfileIntent(manager, admin, action);
-
-        foreach (var action in ManagedToParentActions) AddManagedToParentCrossProfileIntent(manager, admin, action);
+        // Android only clears filters as a group. Serialize refreshes and always restore
+        // the command routes before adding the optional, one-way sharing route.
+        lock (CrossProfileFiltersSync)
+        {
+            manager.ClearCrossProfileIntentFilters(admin);
+            foreach (var action in ParentToManagedActions) AddParentToManagedCrossProfileIntent(manager, admin, action);
+            foreach (var action in ManagedToParentActions) AddManagedToParentCrossProfileIntent(manager, admin, action);
+            if (ServiceRegistry.GetRequiredService<LocalStorageManager>().GetBoolean(StorageKeys.AllowSharingToPersonalProfile))
+            {
+                using var share = new IntentFilter(Intent.ActionSend);
+                share.AddAction(Intent.ActionSendMultiple);
+                share.AddCategory(Intent.CategoryDefault);
+                share.AddDataType("*/*");
+                manager.AddCrossProfileIntentFilter(admin, share, DevicePolicyManagerFlags.ParentCanAccessManaged);
+            }
+        }
 
         AndroidPolicyApi.ApplyCrossProfileContactsPolicy(manager, admin, true);
         TryEnsureRequiredCrossProfilePackages(manager, admin, nameof(AgnosiaUtilities));

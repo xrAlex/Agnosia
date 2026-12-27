@@ -11,7 +11,8 @@ public sealed record AppSettingsSnapshot(
     string TunguskaAutomationToken = "",
     CommandTransportPreference CommandTransport = CommandTransportPreference.Auto,
     string WgTunnelKey = "",
-    string WgTunnelName = "")
+    string WgTunnelName = "",
+    bool AllowSharingToPersonalProfile = false)
 {
     public static AppSettingsSnapshot Default { get; } = new(false, false, false, true);
 

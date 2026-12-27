@@ -122,6 +122,7 @@
         <Compile Include="Services\HiddenAppUsageEventPolicy.cs"/>
         <Compile Include="Services\HiddenAppUsageObservationReducer.cs"/>
         <Compile Include="Services\HiddenAppUsageSession.cs"/>
+        <Compile Include="Services\ShareFreezeDelay.cs"/>
         <Compile Include="Services\HiddenAppSessionStoreCodec.cs"/>
         <Compile Include="Services\HiddenAppSessionStoreJsonContext.cs"/>
         <Compile Include="Services\HiddenAppSessionStoreState.cs"/>

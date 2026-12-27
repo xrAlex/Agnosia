@@ -130,6 +130,32 @@
 
                 <Border Classes="surface-card compact">
                     <StackPanel Spacing="12">
+                        <controls:SectionHeader Icon="{StaticResource IconFileShuttleGeometry}"
+                                                Title="Разрешить отправку файлов в личный профиль"
+                                                Description="В меню «Поделиться» рабочих приложений можно будет выбрать личное приложение. Правило действует на весь рабочий профиль и может разрешить отправку текста и ссылок." />
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                            <Button AutomationProperties.Name="Отправка в личный профиль: Вкл"
+                                    Classes="segment-chip settings-choice"
+                                    Classes.selected="{Binding AllowSharingToPersonalProfile}"
+                                    Command="{Binding EnableSharingToPersonalProfileCommand}">
+                                <TextBlock Classes="button-label" Text="Вкл" />
+                            </Button>
+                            <Button AutomationProperties.Name="Отправка в личный профиль: Выкл" Grid.Column="1"
+                                    Classes="segment-chip settings-choice"
+                                    Classes.selected="{Binding IsSharingToPersonalProfileDisabled}"
+                                    Command="{Binding DisableSharingToPersonalProfileCommand}">
+                                <TextBlock Classes="button-label" Text="Выкл" />
+                            </Button>
+                        </Grid>
+                        <TextBlock Classes="page-caption" TextWrapping="Wrap"
+                                   Text="Подходит для небольших файлов. Если Agnosia распознаёт системное меню «Поделиться», она откладывает автозаморозку максимум на 1 минуту с открытия меню. Для больших файлов используйте File Shuttle." />
+                        <TextBlock Classes="page-caption" TextWrapping="Wrap" IsVisible="{Binding AllowSharingToPersonalProfile}"
+                                   Text="Отсрочка может сработать и при другом системном выборе приложения. Для показа таймера разрешите уведомления Agnosia в рабочем профиле." />
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="surface-card compact">
+                    <StackPanel Spacing="12">
                         <controls:SectionHeader Icon="{StaticResource IconLogGeometry}"
                                                 Title="Логирование"
                                                 Description="Сохранять диагностические сообщения в журнале событий" />

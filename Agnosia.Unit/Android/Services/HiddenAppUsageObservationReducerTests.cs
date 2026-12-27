@@ -9,6 +9,105 @@ public sealed class HiddenAppUsageObservationReducerTests
     private static HiddenAppUsageEvent Event(int seconds, int type, string package = "target", string activity = "Main")
         => new(Start.AddSeconds(seconds).ToUnixTimeMilliseconds(), type, package, activity);
 
+    private static HiddenAppUsageEvent Chooser(int seconds) =>
+        Event(seconds, 1, "com.android.intentresolver", "com.android.intentresolver.ChooserActivity");
+
+    [Fact]
+    public void Direct_system_share_keeps_first_start_across_batches_receiver_and_replay()
+    {
+        var reducer = new HiddenAppUsageObservationReducer("target", Start, hasSystemIntentResolver: true);
+        reducer.Reduce([Event(1, 1), Event(2, 2)]);
+        var menu = reducer.Reduce([Chooser(3)]);
+        Assert.False(menu.ConfirmedInactive);
+        Assert.False(menu.IsSystemDelegatedFlow);
+        Assert.Equal(Chooser(3).Timestamp, reducer.ShareStartedAtUnixTimeMilliseconds);
+
+        var receiver = reducer.Reduce([Chooser(3), Chooser(5), Event(6, 1, "receiver"), Event(7, 23)]);
+        Assert.True(receiver.ConfirmedInactive);
+        Assert.Equal(Chooser(3).Timestamp, reducer.ShareStartedAtUnixTimeMilliseconds);
+        reducer.Reduce([Event(1, 1), Event(2, 2), Chooser(3), Chooser(50)]);
+        Assert.Equal(Chooser(3).Timestamp, reducer.ShareStartedAtUnixTimeMilliseconds);
+
+        reducer.Reduce([Event(51, 1)]);
+        Assert.Null(reducer.ShareStartedAtUnixTimeMilliseconds);
+        reducer.Reduce([Event(52, 2), Event(53, 1, "android", "com.android.internal.app.ChooserActivity")]);
+        Assert.Equal(Event(53, 1).Timestamp, reducer.ShareStartedAtUnixTimeMilliseconds);
+    }
+
+    [Fact]
+    public void Unrelated_foreground_resolver_lookalike_or_stale_pause_does_not_start_a_share()
+    {
+        var untrusted = new HiddenAppUsageObservationReducer("target", Start, hasSystemIntentResolver: false);
+        untrusted.Reduce([Event(1, 1), Event(2, 2), Chooser(3)]);
+        Assert.Null(untrusted.ShareStartedAtUnixTimeMilliseconds);
+
+        foreach (var events in new HiddenAppUsageEvent[][]
+                 {
+                     [Event(2, 2), Chooser(3)],
+                     [Event(1, 1), Chooser(2)],
+                     [Event(1, 1), Event(2, 2), Event(3, 1, "unrelated"), Chooser(4)],
+                     [Event(1, 1), Event(2, 2), Chooser(6)],
+                     [Event(1, 1), Event(2, 2), Event(3, 1, "android", "com.android.internal.app.ResolverActivity")],
+                     [Event(1, 1), Event(2, 2), Event(3, 1, "other", Chooser(3).ClassName!)]
+                 })
+        {
+            var reducer = new HiddenAppUsageObservationReducer("target", Start, hasSystemIntentResolver: true);
+            reducer.Reduce(events);
+            Assert.Null(reducer.ShareStartedAtUnixTimeMilliseconds);
+        }
+    }
+
+    [Fact]
+    public void Process_restart_retains_original_share_but_profile_stop_and_new_launch_cancel_it()
+    {
+        var share = Chooser(3).Timestamp;
+        HiddenAppUsageEvent[] batch = [Event(1, 1), Event(2, 2), Chooser(3), Event(4, 23)];
+        var restored = new HiddenAppUsageSession("target", Start, restoredShareStartedAt: share, hasSystemIntentResolver: true);
+        restored.Observe([], Start.AddSeconds(5));
+        Assert.Equal(share, restored.ShareStartedAtUnixTimeMilliseconds);
+        restored.Observe(batch, Start.AddSeconds(6));
+        Assert.Equal(share, restored.ShareStartedAtUnixTimeMilliseconds);
+        restored.Observe([Event(7, 1)], Start.AddSeconds(8));
+        Assert.Null(restored.ShareStartedAtUnixTimeMilliseconds);
+
+        var paused = new HiddenAppUsageSession("target", Start, Start.AddSeconds(5), share, hasSystemIntentResolver: true);
+        paused.Observe(batch, Start.AddSeconds(8));
+        Assert.Null(paused.ShareStartedAtUnixTimeMilliseconds);
+        var next = new HiddenAppUsageSession("target", Start.AddSeconds(5), hasSystemIntentResolver: true);
+        next.Observe(batch, Start.AddSeconds(8));
+        Assert.Null(next.ShareStartedAtUnixTimeMilliseconds);
+    }
+
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(3, 2)]
+    public void Only_an_accepted_share_uses_the_first_stop_when_replaying_a_late_destroy(int stop, int menu)
+    {
+        var delay = new ShareFreezeDelay(Chooser(menu).Timestamp, 75_000);
+        var restored = new HiddenAppUsageSession("target", Start, restoredShareStartedAt: delay.StartedAtUnixTimeMilliseconds,
+            hasSystemIntentResolver: true);
+        var result = restored.Observe([Event(0, 1), Event(1, 2), Chooser(menu), Event(stop, 23), Event(menu + 59, 24)],
+            Start.AddSeconds(menu + 60));
+        Assert.Equal(Start.AddSeconds(menu + 59), result.InactiveSince);
+        Assert.Same(result, restored.ApplyShareTiming(result, null));
+        Assert.Same(result, restored.ApplyShareTiming(result, new ShareFreezeDelay(Chooser(9).Timestamp, 90_000)));
+        Assert.Equal(Start.AddSeconds(stop), restored.ApplyShareTiming(result, delay).InactiveSince);
+        var next = restored.Observe([Event(65, 1), Event(66, 2), Event(67, 23)], Start.AddSeconds(68));
+        Assert.Equal(Start.AddSeconds(67), restored.ApplyShareTiming(next, delay).InactiveSince);
+    }
+
+    [Fact]
+    public void Disabled_share_keeps_the_ordinary_stop_timestamp_even_when_the_chooser_is_recognized()
+    {
+        var usage = new HiddenAppUsageSession("target", Start, hasSystemIntentResolver: true);
+        var result = usage.Observe([Event(0, 1), Event(1, 2), Chooser(2), Event(3, 23), Event(7, 24)],
+            Start.AddSeconds(8));
+        var delay = ShareFreezeDelay.Resolve(null, usage.ShareStartedAtUnixTimeMilliseconds, false, 0,
+            Start.AddSeconds(8).ToUnixTimeMilliseconds(), 18_000);
+        Assert.Null(delay);
+        Assert.Equal(Start.AddSeconds(7), usage.ApplyShareTiming(result, delay).InactiveSince);
+    }
+
     [Fact]
     public void Late_usage_query_from_replaced_monitor_cannot_move_new_monitor_cursor_or_report_old_stop()
     {

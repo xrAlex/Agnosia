@@ -205,7 +205,10 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             _storeState = UpdatePersistedState(current =>
             {
                 if (current.ActiveSession is not { } reserved || !Matches(reserved, session)) return current;
-                session = session with { BootCount = reserved.BootCount, PreviousSession = null };
+                session = session with
+                {
+                    BootCount = reserved.BootCount, ShareDelay = reserved.ShareDelay, PreviousSession = null
+                };
                 return current.StartOrReplace(session, DateTimeOffset.UtcNow);
             });
             accepted = _storeState.ActiveSession is not null && Matches(_storeState.ActiveSession, session);
@@ -344,7 +347,12 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         HiddenAppSessionState session, CancellationToken cancellationToken, DateTimeOffset? profileStoppedAt)
     {
         var startedAt = GetSessionStartedAt(session);
-        var usage = new HiddenAppUsageSession(session.PackageName, startedAt, profileStoppedAt);
+        var usage = new HiddenAppUsageSession(session.PackageName, startedAt, profileStoppedAt,
+            session.ShareDelay?.StartedAtUnixTimeMilliseconds,
+            AndroidWorkProfilePackageClassifier.IsSystemPackage(
+                PackageManager, HiddenAppUsageObservationReducer.IntentResolverPackage));
+        var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
+        var countdown = session.ShareDelay?.Remaining(SystemClock.ElapsedRealtime()) > TimeSpan.Zero;
         var stateMachine = new HiddenAppSessionMonitorStateMachine(
             startedAt,
             InitialLaunchGracePeriod,
@@ -361,10 +369,24 @@ public sealed partial class HiddenAppSessionMonitorService : Service
         while (!cancellationToken.IsCancellationRequested)
         {
             var now = DateTimeOffset.UtcNow;
+            var elapsed = SystemClock.ElapsedRealtime();
             var observation = ObserveUsageEvents(session, usage, now)
                               ?? new SessionObservation(false, null, false, null, false, false);
             cancellationToken.ThrowIfCancellationRequested();
-            var transition = stateMachine.MoveNext(now, IsDeviceInteractive(), observation);
+            var delay = usage.ShareStartedAtUnixTimeMilliseconds is { } shareStartedAt
+                ? ShareFreezeDelay.Resolve(session.ShareDelay, shareStartedAt,
+                    storage.GetBoolean(StorageKeys.AllowSharingToPersonalProfile),
+                    storage.GetLong(StorageKeys.SharingEnabledAt), now.ToUnixTimeMilliseconds(), elapsed)
+                : null;
+            var remaining = delay?.Remaining(SystemClock.ElapsedRealtime()) ?? TimeSpan.Zero;
+            observation = usage.ApplyShareTiming(observation, delay);
+            var transition = stateMachine.MoveNext(now, IsDeviceInteractive(), observation, remaining);
+            if (transition.Action != HiddenAppSessionTransitionAction.Complete
+                && (delay != session.ShareDelay || countdown != (remaining > TimeSpan.Zero)))
+            {
+                session = UpdateShareDelay(session, delay, cancellationToken);
+                countdown = remaining > TimeSpan.Zero;
+            }
             Log.Debug(
                 LogTag,
                 $"package={session.PackageName}; foreground={observation.IsForeground}; inactive={observation.ConfirmedInactive}; delegated={observation.IsSystemDelegatedFlow}; statePhase={transition.Phase}; stateDecision={transition.DecisionReason}; stateAction={transition.Action}.");
@@ -418,6 +440,35 @@ public sealed partial class HiddenAppSessionMonitorService : Service
                 return;
             }
         }
+    }
+
+    private HiddenAppSessionState UpdateShareDelay(
+        HiddenAppSessionState session, ShareFreezeDelay? delay, CancellationToken cancellationToken)
+    {
+        lock (_sync)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_storeState.ActiveSession is not { } current || !Matches(current, session)) return session;
+            if (session.ShareDelay != delay)
+            {
+                session = session with { ShareDelay = delay };
+                try
+                {
+                    _storeState = UpdatePersistedState(state =>
+                        state.ActiveSession is { } active && Matches(active, session)
+                            ? state with { ActiveSession = active with { ShareDelay = delay } }
+                            : state);
+                }
+                catch (IOException exception)
+                {
+                    Log.Warn(LogTag, $"Could not save share delay: {exception.Message}");
+                    _storeState = _storeState with { ActiveSession = session };
+                }
+            }
+            if (_storeState.ActiveSession is { } target && Matches(target, session))
+                StartForegroundServiceNotification(_storeState);
+        }
+        return session;
     }
 
     private bool IsDeviceInteractive()

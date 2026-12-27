@@ -13,7 +13,8 @@ public sealed class HiddenAppSessionStoreCodecTests
         var active = CreateSession("session-active", "com.example.active", 41) with
         {
             ParentCallbackLaunchId = "launch-active",
-            BootCount = 77
+            BootCount = 77,
+            ShareDelay = new ShareFreezeDelay(1_800_000_003_000, 74_000)
         };
         var pendingSession = CreateSession("session-pending", "com.example.pending", 42);
         var expectedPending = new HiddenAppPendingHideState(
@@ -175,6 +176,7 @@ public sealed class HiddenAppSessionStoreCodecTests
         Assert.Equal(expected.TaskId, actual.TaskId);
         Assert.Equal(expected.StartedAtUnixTimeMilliseconds, actual.StartedAtUnixTimeMilliseconds);
         Assert.Equal(expected.BootCount, actual.BootCount);
+        Assert.Equal(expected.ShareDelay, actual.ShareDelay);
         Assert.Equal(expected.ParentCallbackLaunchId, actual.ParentCallbackLaunchId);
         Assert.Equal(expected.LaunchResult?.Stage, actual.LaunchResult?.Stage);
         Assert.Equal(expected.LaunchResult?.Message, actual.LaunchResult?.Message);

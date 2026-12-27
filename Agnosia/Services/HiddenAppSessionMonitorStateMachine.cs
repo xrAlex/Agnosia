@@ -43,7 +43,8 @@ internal sealed class HiddenAppSessionMonitorStateMachine
     public HiddenAppSessionTransition MoveNext(
         DateTimeOffset now,
         bool deviceInteractive,
-        SessionObservation observation)
+        SessionObservation observation,
+        TimeSpan shareDelayRemaining = default)
     {
         if (!deviceInteractive)
         {
@@ -73,6 +74,18 @@ internal sealed class HiddenAppSessionMonitorStateMachine
                 now,
                 targetForegroundFirstSeen,
                 "target_foreground");
+
+        if (shareDelayRemaining > TimeSpan.Zero)
+        {
+            // At expiry the monitor supplies the first confirmed stop of this share.
+            // A return and a new pause between polls must not inherit an earlier timer.
+            var previous = ResetInactiveCandidate();
+            _phase = HiddenAppSessionMonitorPhase.Sharing;
+            return KeepAlive(observation, now, targetForegroundFirstSeen, previous, "share_grace_period") with
+            {
+                PollDelay = shareDelayRemaining < _steadyPollInterval ? shareDelayRemaining : _steadyPollInterval
+            };
+        }
 
         if (observation.ConfirmedInactive
             && observation.InactiveSince is { } confirmedAt && confirmedAt >= _startedAt && confirmedAt <= now)
@@ -230,6 +243,7 @@ internal enum HiddenAppSessionMonitorPhase
 {
     WaitingForTargetForeground,
     TargetForegroundOrDelegated,
+    Sharing,
     InactiveCandidate,
     Completed
 }

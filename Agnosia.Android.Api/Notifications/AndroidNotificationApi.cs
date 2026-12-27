@@ -14,7 +14,8 @@ public static class AndroidNotificationApi
         string title,
         string text,
         int smallIconResourceId,
-        bool minimized = false)
+        bool minimized = false,
+        long? countdownEndUnixMilliseconds = null)
     {
         EnsureNotificationChannel(
             context,
@@ -29,7 +30,14 @@ public static class AndroidNotificationApi
         builder.SetSmallIcon(smallIconResourceId);
         builder.SetOngoing(true);
         builder.SetOnlyAlertOnce(true);
-        builder.SetShowWhen(false);
+        builder.SetShowWhen(countdownEndUnixMilliseconds.HasValue);
+        if (countdownEndUnixMilliseconds is { } end)
+        {
+            builder.SetWhen(end);
+            builder.SetUsesChronometer(true);
+            builder.SetChronometerCountDown(true);
+            builder.SetStyle(new NotificationCompat.BigTextStyle().BigText(text));
+        }
         builder.SetCategory(NotificationCompat.CategoryService);
         builder.SetPriority((int)(minimized ? NotificationPriority.Min : NotificationPriority.Low));
 

@@ -14,6 +14,7 @@ internal static class AndroidSettingsWrite
         [StorageKeys.LoggingEnabled] = true,
         [StorageKeys.DisableVpnBeforeWorkLaunch] = false,
         [StorageKeys.CrossProfileFileShuttleEnabled] = false,
+        [StorageKeys.AllowSharingToPersonalProfile] = false,
         [StorageKeys.RiskEngineEnabled] = true
     };
 
@@ -35,12 +36,13 @@ internal static class AndroidSettingsWrite
     }
 
     public static (Dictionary<string, bool> Booleans, Dictionary<string, string> Strings) Create(
-        AppSettingsSnapshot settings, bool includeModuleSettings, bool loggingChanged)
+        AppSettingsSnapshot settings, bool includeModuleSettings, bool loggingChanged, bool sharingChanged = false)
     {
         var booleans = new Dictionary<string, bool>
         {
             [StorageKeys.ShowAllApps] = settings.ShowAllApps,
-            [StorageKeys.LoggingEnabled] = settings.LoggingEnabled
+            [StorageKeys.LoggingEnabled] = settings.LoggingEnabled,
+            [StorageKeys.AllowSharingToPersonalProfile] = settings.AllowSharingToPersonalProfile
         };
         var strings = new Dictionary<string, string>
         {
@@ -54,6 +56,9 @@ internal static class AndroidSettingsWrite
 
         if (includeModuleSettings || loggingChanged)
             strings[PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)] = settings.LoggingEnabled ? "true" : "false";
+        if (includeModuleSettings || sharingChanged)
+            strings[PendingBooleanSettingsSync.Key(StorageKeys.AllowSharingToPersonalProfile)] =
+                settings.AllowSharingToPersonalProfile ? "true" : "false";
 
         // An older dashboard save may finish after a module toggle. Leave both its value and retry intact.
         if (includeModuleSettings)

@@ -124,6 +124,58 @@ public sealed class HiddenAppSessionMonitorStateMachineTests
         Assert.Null(delegated.InactiveSince);
     }
 
+    [Fact]
+    public void Share_keeps_source_until_second_sixty_including_time_already_spent_in_background()
+    {
+        var machine = CreateStateMachine();
+        var observation = ConfirmedInactive(StartedAt.AddSeconds(4));
+        var pending = machine.MoveNext(StartedAt.AddSeconds(59), true, observation, TimeSpan.FromSeconds(1));
+        Assert.Equal(HiddenAppSessionTransitionAction.KeepAlive, pending.Action);
+        Assert.Equal(HiddenAppSessionMonitorPhase.Sharing, pending.Phase);
+        Assert.Equal(TimeSpan.FromSeconds(1), pending.PollDelay);
+
+        var end = machine.MoveNext(StartedAt.AddSeconds(60), true, observation);
+        Assert.Equal(HiddenAppSessionTransitionAction.Complete, end.Action);
+        Assert.Equal(TimeSpan.FromSeconds(56), end.InactiveFor);
+    }
+
+    [Fact]
+    public void Interrupted_inactivity_during_a_share_does_not_count_toward_background_delay()
+    {
+        var machine = CreateStateMachine();
+        var stopped = ConfirmedInactive(StartedAt.AddSeconds(4));
+        machine.MoveNext(StartedAt.AddSeconds(15), true, stopped, TimeSpan.FromSeconds(45));
+        var visible = new SessionObservation(false, "com.android.intentresolver", false, null, true, false);
+        machine.MoveNext(StartedAt.AddSeconds(40), true, visible, TimeSpan.FromSeconds(20));
+        var end = machine.MoveNext(StartedAt.AddSeconds(60), true, ConfirmedInactive(StartedAt.AddSeconds(59)));
+        Assert.Equal(HiddenAppSessionTransitionAction.KeepAlive, end.Action);
+        Assert.Equal(TimeSpan.FromSeconds(1), end.InactiveFor);
+    }
+
+    [Fact]
+    public void Share_expiry_does_not_hide_a_visible_or_recently_backgrounded_source()
+    {
+        var machine = CreateStateMachine();
+        var now = StartedAt.AddSeconds(60);
+        var chooser = new SessionObservation(false, "com.android.intentresolver", false, null, true, false);
+        Assert.Equal(HiddenAppSessionTransitionAction.KeepAlive, machine.MoveNext(now, true, chooser).Action);
+        var late = ConfirmedInactive(StartedAt.AddSeconds(55));
+        Assert.Equal(HiddenAppSessionTransitionAction.KeepAlive, machine.MoveNext(now, true, late).Action);
+        Assert.Equal(HiddenAppSessionTransitionAction.Complete, machine.MoveNext(now.AddSeconds(5), true, late).Action);
+    }
+
+    [Fact]
+    public void Screen_lock_still_freezes_during_share_and_foreground_takes_priority()
+    {
+        var machine = CreateStateMachine();
+        var minute = TimeSpan.FromMinutes(1);
+        var foreground = machine.MoveNext(StartedAt.AddSeconds(2), true, TargetForeground(), minute);
+        Assert.Equal(HiddenAppSessionMonitorPhase.TargetForegroundOrDelegated, foreground.Phase);
+        var locked = machine.MoveNext(StartedAt.AddSeconds(3), false, TargetForeground(), minute);
+        Assert.Equal(HiddenAppSessionTransitionAction.Complete, locked.Action);
+        Assert.Equal(HiddenAppSessionCompletionKind.Immediate, locked.CompletionKind);
+    }
+
     private static HiddenAppSessionMonitorStateMachine CreateStateMachine()
     {
         return new HiddenAppSessionMonitorStateMachine(

@@ -34,6 +34,9 @@ public partial class DashboardWorkspaceViewModel
 
     partial void OnShowAllAppsChanged(bool value) => _settingsSaveCoordinator.Queue(nameof(ShowAllApps));
 
+    partial void OnAllowSharingToPersonalProfileChanged(bool value) =>
+        _settingsSaveCoordinator.Queue(nameof(AllowSharingToPersonalProfile));
+
     partial void OnSelectedCommandTransportChanged(CommandTransportPreference value)
     {
         _settingsService.SetCommandTransportPreference(value);
@@ -87,7 +90,8 @@ public partial class DashboardWorkspaceViewModel
             TunguskaAutomationToken,
             SelectedCommandTransport,
             WgTunnelKey,
-            WgTunnelName);
+            WgTunnelName,
+            AllowSharingToPersonalProfile);
     }
 
     private void ApplyLoadedSettings(DashboardSnapshot snapshot, int versionAtRead)
@@ -106,6 +110,8 @@ public partial class DashboardWorkspaceViewModel
         bool CanApply(string property) => _settingsSaveCoordinator.CanApply(property, versionAtRead);
 
         if (CanApply(nameof(ShowAllApps))) ShowAllApps = settings.ShowAllApps;
+        if (CanApply(nameof(AllowSharingToPersonalProfile)))
+            AllowSharingToPersonalProfile = settings.AllowSharingToPersonalProfile;
         if (CanApply(nameof(DisableVpnBeforeWorkLaunch))) DisableVpnBeforeWorkLaunch = settings.DisableVpnBeforeWorkLaunch;
         if (CanApply(nameof(CrossProfileFileShuttleEnabled)))
             CrossProfileFileShuttleEnabled = settings.CrossProfileFileShuttleEnabled;

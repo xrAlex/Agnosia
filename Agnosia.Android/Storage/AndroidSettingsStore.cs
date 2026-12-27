@@ -20,7 +20,8 @@ public static class AndroidSettingsStore
             storage.GetString(StorageKeys.TunguskaAutomationToken) ?? string.Empty,
             LoadCommandTransportPreference(storage),
             storage.GetString(StorageKeys.WgTunnelKey) ?? string.Empty,
-            storage.GetString(StorageKeys.WgTunnelName) ?? string.Empty);
+            storage.GetString(StorageKeys.WgTunnelName) ?? string.Empty,
+            storage.GetBoolean(StorageKeys.AllowSharingToPersonalProfile));
     }
 
     public static Task<OperationResult> SaveAsync(
@@ -48,7 +49,8 @@ public static class AndroidSettingsStore
         {
             // Compare and queue under the same lock so an overlapping save cannot leave an older pending value.
             loggingChanged = storage.GetBoolean(StorageKeys.LoggingEnabled, true) != settings.LoggingEnabled;
-            var (booleans, strings) = AndroidSettingsWrite.Create(settings, includeModuleSettings, loggingChanged);
+            var sharingChanged = storage.GetBoolean(StorageKeys.AllowSharingToPersonalProfile) != settings.AllowSharingToPersonalProfile;
+            var (booleans, strings) = AndroidSettingsWrite.Create(settings, includeModuleSettings, loggingChanged, sharingChanged);
             storage.SetValues(booleans, strings);
         }, cancellationToken).ConfigureAwait(false);
 

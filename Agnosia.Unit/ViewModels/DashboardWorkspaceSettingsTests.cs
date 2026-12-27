@@ -7,6 +7,32 @@ namespace Agnosia.Unit.ViewModels;
 
 public sealed class DashboardWorkspaceSettingsTests
 {
+    [Fact]
+    public async Task Sharing_is_opt_in_and_does_not_activate_file_shuttle()
+    {
+        var services = new TestPlatformServices { DashboardProfile = TestSnapshots.Dashboard() };
+        var owner = TestWorkspaceFactory.Create(services, (_, token) => Task.Delay(Timeout.InfiniteTimeSpan, token));
+        await owner.EnsureInitializedAsync();
+        Assert.True(owner.IsSharingToPersonalProfileDisabled);
+        Assert.Empty(services.SavedSettings);
+
+        owner.EnableSharingToPersonalProfileCommand.Execute(null);
+        await owner.RefreshCommand.ExecuteAsync(null);
+        await AsyncAssert.EventuallyAsync(() => services.SavedSettings.Count == 1, "Sharing opt-in should be saved.");
+        var saved = Assert.Single(services.SavedSettings);
+        Assert.True(saved.AllowSharingToPersonalProfile);
+        Assert.False(saved.CrossProfileFileShuttleEnabled);
+
+        services.DashboardProfile = services.DashboardProfile with { Settings = saved };
+        await owner.RefreshCommand.ExecuteAsync(null);
+        Assert.True(owner.AllowSharingToPersonalProfile);
+        owner.DisableSharingToPersonalProfileCommand.Execute(null);
+        await owner.RefreshCommand.ExecuteAsync(null);
+        await AsyncAssert.EventuallyAsync(() => services.SavedSettings.Count == 2, "Sharing opt-out should be saved.");
+        Assert.False(services.SavedSettings.Last().AllowSharingToPersonalProfile);
+        Assert.False(services.SavedSettings.Last().CrossProfileFileShuttleEnabled);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -233,6 +233,12 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     public partial bool CrossProfileFileShuttleEnabled { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSharingToPersonalProfileDisabled))]
+    public partial bool AllowSharingToPersonalProfile { get; set; }
+
+    public bool IsSharingToPersonalProfileDisabled => !AllowSharingToPersonalProfile;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsToggleOnlyVpnAfterFreezeWarningVisible))]
     [NotifyPropertyChangedFor(nameof(IsTunguskaAutomationTokenVisible))]
     [NotifyPropertyChangedFor(nameof(IsWgTunnelSettingsVisible))]
@@ -1047,6 +1053,12 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     [RelayCommand]
     private void DisableShowAllApps() => ShowAllApps = false;
+
+    [RelayCommand]
+    private void EnableSharingToPersonalProfile() => AllowSharingToPersonalProfile = true;
+
+    [RelayCommand]
+    private void DisableSharingToPersonalProfile() => AllowSharingToPersonalProfile = false;
 
     [RelayCommand]
     private void EnableLogging() => LoggingEnabled = true;

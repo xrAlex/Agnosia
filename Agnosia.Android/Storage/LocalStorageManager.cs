@@ -37,6 +37,13 @@ public sealed class LocalStorageManager
         using var editor = _preferences.Edit()
             ?? throw new InvalidOperationException("Failed to edit preferences.");
         foreach (var (key, value) in booleans) editor.PutBoolean(key, value);
+        if (booleans.TryGetValue(StorageKeys.AllowSharingToPersonalProfile, out var sharing)
+            && sharing != GetBoolean(StorageKeys.AllowSharingToPersonalProfile))
+        {
+            // Enabling the policy must not grant extra time for an older chooser in UsageEvents.
+            if (sharing) editor.PutLong(StorageKeys.SharingEnabledAt, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            else editor.Remove(StorageKeys.SharingEnabledAt);
+        }
         foreach (var (key, value) in strings) editor.PutString(key, value);
         if (!editor.Commit()) throw new IOException("Failed to persist settings.");
     }

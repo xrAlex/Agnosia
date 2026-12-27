@@ -13,6 +13,7 @@ internal sealed partial record HiddenAppSessionState(
     public string? ParentCallbackLaunchId { get; init; }
     public HiddenAppSessionState? PreviousSession { get; init; }
     public int? BootCount { get; init; }
+    public ShareFreezeDelay? ShareDelay { get; init; }
 
     public bool IsFromEarlierBoot(int currentBootCount) => BootCount is >= 0 && BootCount < currentBootCount;
 

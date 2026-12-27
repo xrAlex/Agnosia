@@ -52,11 +52,29 @@ public sealed class AndroidSettingsWriteTests
     }
 
     [Fact]
+    public void Work_to_personal_sharing_requires_opt_in_and_syncs_both_directions_of_the_switch()
+    {
+        const string key = StorageKeys.AllowSharingToPersonalProfile;
+        Assert.False(AppSettingsSnapshot.Default.AllowSharingToPersonalProfile);
+        Assert.False(AndroidSettingsWrite.WorkProfileDefaults[key]);
+        foreach (var enabled in new[] { true, false })
+        {
+            var settings = AppSettingsSnapshot.Default with { AllowSharingToPersonalProfile = enabled };
+            var (values, pending) = AndroidSettingsWrite.Create(settings, false, false, sharingChanged: true);
+            Assert.Equal(enabled, values[key]);
+            Assert.Equal(enabled ? "true" : "false", pending[PendingBooleanSettingsSync.Key(key)]);
+            Assert.DoesNotContain(StorageKeys.CrossProfileFileShuttleEnabled, values.Keys);
+            Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.CrossProfileFileShuttleEnabled), pending.Keys);
+        }
+    }
+
+    [Fact]
     public void Local_preferences_do_not_enqueue_unchanged_logging_or_replace_pending_values()
     {
         var (_, strings) = AndroidSettingsWrite.Create(Settings, includeModuleSettings: false, loggingChanged: false);
 
         Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled), strings.Keys);
+        Assert.DoesNotContain(PendingBooleanSettingsSync.Key(StorageKeys.AllowSharingToPersonalProfile), strings.Keys);
         Assert.Equal(Settings.Theme.ToString(), strings[StorageKeys.AppTheme]);
         Assert.Equal(Settings.CommandTransport.ToString(), strings[StorageKeys.CommandTransportPreference]);
     }
@@ -71,7 +89,8 @@ public sealed class AndroidSettingsWriteTests
         Assert.Equal("true", pending[PendingBooleanSettingsSync.Key(StorageKeys.CrossProfileFileShuttleEnabled)]);
         Assert.Equal("false", pending[PendingBooleanSettingsSync.Key(StorageKeys.LoggingEnabled)]);
         Assert.Equal("false", pending[PendingBooleanSettingsSync.Key(StorageKeys.RiskEngineEnabled)]);
-        Assert.Equal(4, pending.Count);
+        Assert.Equal("true", pending[PendingBooleanSettingsSync.Key(StorageKeys.AllowSharingToPersonalProfile)]);
+        Assert.Equal(5, pending.Count);
     }
 
     [Fact]

@@ -270,6 +270,12 @@ SetPackageHiddenCommandHandler → проверка hidden-состояния
 
 `AndroidActivityCommandGateway` отвечает за общий lifecycle команд: подписывает intent, переносит его в нужный профиль через cross-profile forwarder, запускает `DummyActivity` через `StartActivityForResult` и переводит `Result.Ok`/`Result.Canceled` в `OperationResult`. Обычные команды ждут ответ до 30 секунд, настройка клавиатуры — до 2 минут, установка пакетов — до 3 минут. Если `MainActivity` временно не resumed, запросы складываются в небольшую очередь; устаревшие запросы иконок могут быть отброшены, чтобы не перегружать Activity-result канал.
 
+## Системная отправка из рабочего профиля в личный
+
+После явного включения опции рабочая копия Agnosia регистрирует один фильтр `ACTION_SEND` и `ACTION_SEND_MULTIPLE` с `CATEGORY_DEFAULT` и MIME-типом `*/*`. Флаг [`FLAG_PARENT_CAN_ACCESS_MANAGED`](https://developer.android.com/reference/android/app/admin/DevicePolicyManager#FLAG_PARENT_CAN_ACCESS_MANAGED) позволяет личным обработчикам принимать эти запросы из рабочего профиля. Правило охватывает весь профиль, в том числе текст и ссылки. В обратном направлении фильтр не добавляется. [Временные права на URI](https://developer.android.com/reference/android/content/Intent#ACTION_CHOOSER) выдаёт отправитель. Agnosia не читает содержимое, не открывает хранилище и не получает подтверждения доставки.
+
+Android сбрасывает фильтры администратора группой. `AgnosiaUtilities` последовательно восстанавливает служебные маршруты под блокировкой и добавляет фильтр отправки только при включённой опции. Это не меняет список пакетов для межпрофильного взаимодействия и доступ к File Shuttle.
+
 ## File Shuttle
 
 File Shuttle - это SAF-мост для передачи файлов между личным и рабочим профилем через системный `DocumentsUI`. Он не выдаёт сторонним файловым менеджерам прямой доступ к чужому `/storage`: Android по-прежнему держит разные storage areas для personal/work профилей, а доступ происходит только через `content://` URI и операции `DocumentsProvider`.
@@ -367,10 +373,11 @@ Binding нужен только для получения service Messenger и �
 | Настройки UI и каталога | `show_all_apps`, `app_theme`, `logging_enabled` | Поведение интерфейса, списка приложений и журнала. |
 | VPN-настройки | `disable_vpn_before_work_launch`, `enable_vpn_after_work_freeze`, `vpn_after_work_freeze_client`, `tunguska_automation_token`, `have_active_vpn_session` | Автоматизация отключения и повторного запуска VPN. |
 | Lockdown | `lockdown_enabled`, `lockdown_blocked_packages` | Always-on lockdown VPN и список рабочих пакетов без интернета. |
+| Отправка в личный профиль | `allow_sharing_to_personal_profile`, `sharing_enabled_at` | Синхронизируемый флаг и локальное время его включения. Старое меню не даёт отсрочку после повторного включения. |
 | Скрытые приложения | `hidden_shortcut_metadata:*`, `hidden_app_active_session` | Метаданные ярлыков и versioned snapshot active-сессии, pending-hide и pending parent notification после перезапуска сервиса. |
 | Повтор синхронизации | `pending.setting.*` | Значения настроек, для которых рабочий профиль ещё не подтвердил применение. |
 
-Настройки журнала, VPN перед запуском, File Shuttle и Risk Engine синхронизируются в рабочий профиль через `AgnosiaActions.SynchronizePreference` с подписанным подтверждением результата. Снимок настроек и pending-значения сохраняются одной транзакцией editor вне UI-потока. Неудачная отправка оставляет pending; повторное сохранение и обновление dashboard при доступном профиле повторяют синхронизацию, включая выключенные значения. Запоздалый ack не удаляет более новое значение. UI сообщает, когда локальное сохранение выполнено, а рабочий профиль ещё не подтвердил применение. При выключении логирования рабочий журнал очищается после доставки команды.
+Настройки журнала, VPN перед запуском, отправки в личный профиль, File Shuttle и Risk Engine синхронизируются в рабочий профиль через `AgnosiaActions.SynchronizePreference` с подписанным подтверждением результата. Снимок настроек и pending-значения сохраняются одной транзакцией editor вне UI-потока. Неудачная отправка оставляет pending. Повторное сохранение и обновление dashboard при доступном профиле повторяют синхронизацию, включая выключенные значения. Запоздалый ack не удаляет более новое значение. UI сообщает, когда локальное сохранение выполнено, а рабочий профиль ещё не подтвердил применение. При выключении логирования рабочий журнал очищается после доставки команды.
 
 ## Управление приложениями
 
@@ -536,7 +543,12 @@ Completed → setApplicationHidden(..., true)
 | Initial launch grace | 45 s | Ожидание первого foreground-сигнала без преждевременного скрытия. |
 | Post-launch transient UI grace | 45 s | Запас для системных экранов после запуска. |
 | User background hide delay | 10 s | Задержка перед скрытием после подтверждённого ухода пользователя. |
+| Share freeze delay | До 60 s | Отсрочка от первого распознанного открытия системного меню при включённой отправке в личный профиль. |
 | Initial fast polling window | 10 s | Более частое наблюдение сразу после старта. |
+
+Монитор ищет прямой переход от активного пакета через `ACTIVITY_PAUSED` к системной `ChooserActivity` в течение 3 секунд. Для `com.android.intentresolver` проверяется системный статус пакета. [UsageEvents](https://developer.android.com/reference/android/app/usage/UsageEvents.Event#ACTIVITY_RESUMED) показывает пакет и класс экрана. Вложенное действие, выбранный профиль, получатель и ход чтения монитору неизвестны. Поэтому возможна отсрочка для других применений [`ACTION_CHOOSER`](https://developer.android.com/reference/android/content/Intent#ACTION_CHOOSER), а при нестандартном меню остаются обычные правила.
+
+`ShareFreezeDelay` вычитает задержку наблюдения из минуты и сохраняет срок по [`elapsedRealtime()`](https://developer.android.com/reference/android/os/SystemClock#elapsedRealtime()) в активной сессии. Повторы событий и перезапуск службы сохраняют срок. В уведомлении рабочей копии используется системный обратный отсчёт. При возврате к источнику, отключении опции или остановке профиля отсрочка снимается. На границе минуты монитор повторно проверяет видимость и уже прошедшее время в фоне. Блокировка, ручная заморозка, снятие изоляции и замена сессии сохраняют приоритет. Порядок восстановления VPN не меняется.
 
 При завершении monitor сначала переводит active-сессию в durable pending-hide и только затем вызывает device policy. Отказ DPM оставляет hide-обязательство в snapshot с exponential backoff 1/2/4/8/16/30 секунд. После подтверждённого `IsApplicationHidden == true` рабочий профиль отправляет переданный при запуске подписанный `PendingIntent` личного профиля. Пока существует active-сессия или hide-очередь, foreground service остаётся активным. Причина `session_replaced` не создаёт callback: VPN ownership уже передан новой сессии.
 
