@@ -15,7 +15,9 @@ public class App : Application
 {
     public override void Initialize()
     {
-        AvaloniaXamlLoader.Load(this);
+        // The profile owner only hosts the empty activity view below.
+        if (!ServiceRegistry.GetRequiredService<AppStartupState>().SuppressPrimaryUiStartup)
+            AvaloniaXamlLoader.Load(this);
     }
 
     public override void OnFrameworkInitializationCompleted()

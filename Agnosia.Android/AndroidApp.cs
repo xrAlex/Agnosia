@@ -21,8 +21,10 @@ public class AndroidApp : AvaloniaAndroidApplication<App>
 
     protected override AppBuilder CustomizeAppBuilder(AppBuilder builder)
     {
-        return base.CustomizeAppBuilder(builder)
-            .WithInterFont();
+        var app = base.CustomizeAppBuilder(builder);
+        return ServiceRegistry.GetRequiredService<AppStartupState>().SuppressPrimaryUiStartup
+            ? app
+            : app.WithInterFont();
     }
 
     private void InitializePlatformServices()
