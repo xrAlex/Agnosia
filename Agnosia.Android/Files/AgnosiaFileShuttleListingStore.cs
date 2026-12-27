@@ -16,25 +16,35 @@ internal sealed class AgnosiaFileShuttleListingStore(TimeProvider clock)
         foreach (var (key, entry) in _snapshots)
             if (entry.ExpiresAt <= now) _snapshots.Remove(key);
 
-        Snapshot snapshot;
+        IReadOnlyList<AgnosiaFileShuttleDocumentInfo> documents;
+        var firstPage = false;
         if (string.IsNullOrEmpty(token))
         {
             if (offset != 0) throw new InvalidOperationException("Directory snapshot token is missing.");
-            var documents = load();
+            documents = load();
             if (documents.Sum(item => (long)item.DocumentId.Length + item.DisplayName.Length + item.MimeType.Length + 64) > MaxSnapshotCharacters)
                 throw new InvalidOperationException("Directory exceeds the File Shuttle snapshot size limit.");
-            if (_snapshots.Count >= MaxSnapshots)
-                throw new InvalidOperationException("Too many simultaneous directory queries.");
             token = Guid.NewGuid().ToString("N");
-            snapshot = new Snapshot(path, documents, now.AddMinutes(2));
-            _snapshots[token] = snapshot;
+            firstPage = true;
         }
-        else if (!_snapshots.TryGetValue(token, out snapshot!) || snapshot.Path != path)
-            throw new InvalidOperationException("Directory snapshot expired or belongs to another directory.");
+        else
+        {
+            if (!_snapshots.TryGetValue(token, out var snapshot) || snapshot.Path != path)
+                throw new InvalidOperationException("Directory snapshot expired or belongs to another directory.");
+            documents = snapshot.Documents;
+        }
 
-        var page = AgnosiaFileShuttlePayloadPager.CreatePage(snapshot.Documents, offset, maxItems, maxBytes);
-        if (!page.HasMore) _snapshots.Remove(token);
-        else _snapshots[token] = snapshot with { ExpiresAt = now.AddMinutes(2) };
+        var page = AgnosiaFileShuttlePayloadPager.CreatePage(documents, offset, maxItems, maxBytes);
+        if (!page.HasMore)
+        {
+            if (!firstPage) _snapshots.Remove(token);
+        }
+        else
+        {
+            if (firstPage && _snapshots.Count >= MaxSnapshots)
+                throw new InvalidOperationException("Too many simultaneous directory queries.");
+            _snapshots[token] = new Snapshot(path, documents, now.AddMinutes(2));
+        }
         return page with { PageToken = token };
     }
 

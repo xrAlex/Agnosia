@@ -7,6 +7,47 @@ namespace Agnosia.Unit.Android.Files;
 public sealed class AgnosiaFileShuttleListingStoreTests
 {
     [Fact]
+    public void Paging_FailedFirstPagesDoNotReserveSnapshotSlots()
+    {
+        var store = new AgnosiaFileShuttleListingStore();
+        var documents = new[] { Document("a"), Document("b") };
+        for (var index = 0; index < 4; index++)
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                store.ReadPage("folder", null, 0, 0, 4096, () => documents));
+
+        var pages = Enumerable.Range(0, 4)
+            .Select(_ => store.ReadPage("folder", null, 0, 1, 4096, () => documents))
+            .ToArray();
+        Assert.All(pages, page => Assert.True(page.HasMore));
+        Assert.Throws<InvalidOperationException>(() =>
+            store.ReadPage("folder", null, 0, 1, 4096, () => documents));
+        var last = store.ReadPage("folder", pages[0].PageToken, 1, 1, 4096, () => documents);
+        Assert.False(last.HasMore);
+        Assert.Contains("\"b\"", last.Json);
+    }
+
+    [Fact]
+    public void Paging_SinglePageQueriesDoNotRequireFreeSnapshotSlots()
+    {
+        var store = new AgnosiaFileShuttleListingStore();
+        var documents = new[] { Document("a"), Document("b") };
+        var pages = Enumerable.Range(0, 4)
+            .Select(_ => store.ReadPage("folder", null, 0, 1, 4096, () => documents))
+            .ToArray();
+
+        var empty = store.ReadPage("empty", null, 0, 1, 4096, () => []);
+        var single = store.ReadPage("single", null, 0, 1, 4096, () => [Document("c")]);
+        Assert.False(empty.HasMore);
+        Assert.False(single.HasMore);
+        Assert.False(string.IsNullOrEmpty(empty.PageToken));
+        Assert.False(string.IsNullOrEmpty(single.PageToken));
+        Assert.Throws<InvalidOperationException>(() =>
+            store.ReadPage("folder", null, 0, 1, 4096, () => documents));
+        foreach (var page in pages)
+            Assert.False(store.ReadPage("folder", page.PageToken, 1, 1, 4096, () => documents).HasMore);
+    }
+
+    [Fact]
     public void Paging_RefreshesOnlyTheReadSnapshotAndReclaimsExpiredSlots()
     {
         var clock = new ManualClock();
