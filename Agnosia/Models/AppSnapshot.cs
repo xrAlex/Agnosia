@@ -26,7 +26,8 @@ public sealed record AppSnapshot(
     bool IsIsolationEnabled = false,
     IReadOnlyList<AppPermissionRiskFinding>? PermissionRiskFindings = null,
     DateTimeOffset? PermissionRiskEvaluatedAtUtc = null,
-    IReadOnlyList<string>? PermissionRiskUnavailableChecks = null)
+    IReadOnlyList<string>? PermissionRiskUnavailableChecks = null,
+    AppPrivacyReport? PrivacyReport = null)
 {
     public AppSnapshot WithPermissionRiskFrom(AppSnapshot source) => this with
     {
@@ -41,6 +42,7 @@ public sealed record AppSnapshot(
         PermissionRiskFindings = source.PermissionRiskFindings,
         PermissionRiskEvaluatedAtUtc = source.PermissionRiskEvaluatedAtUtc,
         PermissionRiskUnavailableChecks = source.PermissionRiskUnavailableChecks,
+        PrivacyReport = source.PrivacyReport,
         ManifestPermissions = source.ManifestPermissions,
         RuntimePermissions = source.RuntimePermissions
     };

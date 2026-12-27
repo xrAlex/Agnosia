@@ -1,5 +1,6 @@
 using Agnosia.Android.Api.Platform;
 using Agnosia.Android.Gateways;
+using Agnosia.Models;
 using Agnosia.Unit.TestSupport;
 using Xunit;
 
@@ -7,6 +8,24 @@ namespace Agnosia.Unit.AndroidApi.Gateways;
 
 public sealed class AndroidQueryCacheTests
 {
+    [Fact]
+    public void Activity_fallback_queues_only_pending_user_packages_once_across_pages()
+    {
+        static AppServiceModel Item(string name, bool system = false, bool queued = false,
+            ApkCheckState state = ApkCheckState.NotChecked) => new()
+        {
+            PackageName = name, Label = name, IsInstalled = true, IsSystem = system,
+            PrivacyReport = new() { CodeState = state, CheckingInProfile = queued }
+        };
+        AppServiceModel[] apps = [Item("test.new"), Item("test.system", system: true),
+            Item("test.ready", state: ApkCheckState.Checked), Item("test.queued", queued: true)];
+        var snapshot = new AndroidQueryCache.AppInventoryQuery(true, true, apps, []);
+        Assert.Equal(["test.new"], snapshot.TakePendingRiskChecks());
+        Assert.Empty(snapshot.TakePendingRiskChecks());
+        Assert.Empty(new AndroidQueryCache.AppInventoryQuery(true, false, apps, []).TakePendingRiskChecks());
+        Assert.Equal(4, snapshot.Apps.Count);
+    }
+
     [Fact]
     public void Boolean_cache_returns_value_until_ttl_expires()
     {

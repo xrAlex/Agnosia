@@ -51,7 +51,8 @@ public sealed class DashboardWorkspaceScenarioTests
         await app.Permissions.RefreshCommand.ExecuteAsync(null);
         await app.Permissions.ChangePolicyCommand.ExecuteAsync(app.Permissions.Items[0]);
         Assert.Equal(AppPermissionRiskLevel.Safe, app.PermissionRiskLevel);
-        Assert.Equal(1, services.AppInventoryLoadCount);
+        Assert.Equal(0, services.AppInventoryLoadCount);
+        Assert.Equal([(snapshot.PackageName, false)], services.AppRiskRequests);
     }
 
     // Проверяет копирование личного приложения в рабочий профиль и refresh состояния.

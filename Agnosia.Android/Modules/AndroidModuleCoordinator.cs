@@ -291,6 +291,7 @@ internal sealed partial class AndroidModuleCoordinator(
             StorageKeys.RiskEngineEnabled,
             enabled,
             cancellationToken).ConfigureAwait(false);
+        if (!enabled) AndroidAppInventoryApi.CancelPrivacyChecks();
 
         var syncResult = await TrySyncBooleanSettingAsync(
                 settingsManager,

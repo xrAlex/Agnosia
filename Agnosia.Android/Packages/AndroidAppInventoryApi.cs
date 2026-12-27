@@ -9,7 +9,7 @@ using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
 
 namespace Agnosia.Android.Packages;
 
-public static class AndroidAppInventoryApi
+public static partial class AndroidAppInventoryApi
 {
     private const string LogTag = "AndroidAppInventory";
     private const int RequestedPermissionGrantedFlag = 2;
@@ -39,6 +39,8 @@ public static class AndroidAppInventoryApi
         var internetBlockedPackages = LockdownInternetAccessPolicy.ResolveActiveBlockedPackages(
             LockdownSettingsStore.IsEnabled(), LockdownSettingsStore.LoadBlockedPackages());
         var specialAccess = isRiskEngineEnabled ? ReadSpecialAccessSnapshot(context) : SpecialAccessSnapshot.Empty;
+        var catalog = isRiskEngineEnabled
+            ? new RiskCatalogPass(VpnTargetsInProfile(packageManager), options.CheckCodeInProfile) : null;
         var packagesAwaitingHide = HiddenAppSessionMonitorService.GetPackagesAwaitingHide();
         foreach (var app in apps)
         {
@@ -55,12 +57,19 @@ public static class AndroidAppInventoryApi
                     specialAccess,
                     internetBlockedPackages,
                     packagesAwaitingHide,
-                    isRiskEngineEnabled,
+                    catalog,
                     options) is { } model)
                 models.Add(model);
         }
 
         AndroidAppIconResolver.PruneMemoryIconCache(installedPackageNames);
+        if (isRiskEngineEnabled && context.PackageName is { } self && installedPackageNames.Contains(self) &&
+            context.CheckSelfPermission(global::Android.Manifest.Permission.QueryAllPackages) == Permission.Granted)
+        {
+            var current = models.Where(m => m.IsInstalled || m.IsHidden).Select(m => m.PackageName)
+                .ToHashSet(StringComparer.Ordinal);
+            _ = Inspections.Value.QueuePrune(package => current.Contains(package) || StillInstalledForCache(package), current);
+        }
         models.Sort(static (left, right) => StringComparer.CurrentCultureIgnoreCase.Compare(left.Label, right.Label));
         Log.Info(LogTag,
             $"App inventory built. user={Process.MyUserHandle()}, enumerated={apps.Count}, nonSystemEnumerated={apps.Count(app => !AndroidWorkProfilePackageClassifier.IsSystemApp(app))}, listed={models.Count}, hiddenListed={models.Count(app => app.IsHidden)}, showAll={showAll}, riskEngine={isRiskEngineEnabled}.");
@@ -224,7 +233,7 @@ public static class AndroidAppInventoryApi
         SpecialAccessSnapshot specialAccess,
         HashSet<string> internetBlockedPackages,
         HashSet<string> packagesAwaitingHide,
-        bool isRiskEngineEnabled,
+        RiskCatalogPass? catalog,
         AppInventoryQueryOptions options)
     {
         if (!TryGetPackageName(context, app, out var packageName)) return null;
@@ -256,17 +265,18 @@ public static class AndroidAppInventoryApi
                 isIsolationEnabled: false);
         }
 
-        var metadata = PackageInventoryMetadata.Read(isRiskEngineEnabled,
+        var evaluateRisk = catalog is not null && (isInstalled || isHidden);
+        var metadata = PackageInventoryMetadata.Read(evaluateRisk,
             () => TryGetPackageInventoryDetails(
                     context,
                     packageManager,
                     packageName,
                     specialAccess,
                     out var identity,
-                    out var risk)
+                    out var risk, catalog: catalog)
                 ? new PackageInventoryMetadata(identity, risk, true, DateTimeOffset.UtcNow) : null,
             () => TryGetPackageIdentity(packageManager, packageName, out var identity) ? identity : null);
-        if (isRiskEngineEnabled && !metadata.RiskAvailable || metadata.Identity is null)
+        if (evaluateRisk && !metadata.RiskAvailable || metadata.Identity is null)
             Log.Warn(LogTag,
                 $"Keeping app with incomplete inventory details. package={packageName}, installed={isInstalled}, hidden={isHidden}, identityAvailable={metadata.Identity is not null}, riskAvailable={metadata.RiskAvailable}.");
 
@@ -331,6 +341,7 @@ public static class AndroidAppInventoryApi
             RuntimePermissions = permissionRisk.RuntimePermissions.ToArray(),
             PermissionRiskFindings = permissionRisk.Findings.ToArray(),
             PermissionRiskUnavailableChecks = permissionRisk.UnavailableChecks.ToArray(),
+            PrivacyReport = permissionRisk.PrivacyReport,
             PermissionRiskEvaluatedAtUtc = permissionRiskEvaluatedAtUtc,
             IconPng = loadIcon
                 ? AndroidAppIconResolver.TryLoadCachedAppIconPng(
@@ -429,7 +440,10 @@ public static class AndroidAppInventoryApi
         string packageName,
         SpecialAccessSnapshot specialAccess,
         out PackageIdentity identity,
-        out AppPermissionRiskAnalysis permissionRisk)
+        out AppPermissionRiskAnalysis permissionRisk,
+        bool? analyzeCode = null,
+        CancellationToken cancellationToken = default,
+        RiskCatalogPass? catalog = null)
     {
         try
         {
@@ -451,16 +465,21 @@ public static class AndroidAppInventoryApi
 
             identity = new PackageIdentity(packageInfo.LongVersionCode);
             var appInfo = packageInfo.ApplicationInfo;
+            if (appInfo is null || AndroidWorkProfilePackageClassifier.IsSystemApp(appInfo) || !InstalledHere(context, appInfo))
+            {
+                permissionRisk = AppPermissionRiskAnalysis.Safe;
+                return false;
+            }
             var permissionOps = ReadPermissionAppOpModes(context, appInfo, packageInfo.RequestedPermissions);
-            permissionRisk = AppPermissionRiskCatalog.Analyze(new AppPermissionRiskInput(
+            var input = new AppPermissionRiskInput(
                 packageInfo.RequestedPermissions,
                 (int)Build.VERSION.SdkInt,
-                appInfo is not null ? (int)appInfo.TargetSdkVersion : 0,
+                (int)appInfo.TargetSdkVersion,
                 GetForegroundServiceTypes(packageInfo),
                 GetServicePermissions(packageInfo),
                 GetGrantedPermissions(packageInfo, packageName),
                 GetDeniedPermissions(packageInfo, packageName),
-                specialAccess.HasAccessibilityService(packageName),
+                specialAccess.HasAccessibilityService(packageName, appInfo.Uid),
                 specialAccess.HasNotificationListener(packageName),
                 IsAppOpAllowed(context, appInfo, SystemAlertWindowOp),
                 IsAppOpAllowed(context, appInfo, UsageStatsOp),
@@ -479,9 +498,12 @@ public static class AndroidAppInventoryApi
                 IsAutofillServiceEnabled: specialAccess.AutofillPackages?.Contains(packageName),
                 IsDeviceAdminEnabled: specialAccess.DeviceAdminPackages?.Contains(packageName),
                 BlockedAppOpPermissions: permissionOps.Where(pair => pair.Value is AppOpsManagerMode.Ignored or AppOpsManagerMode.Errored).Select(pair => pair.Key),
-                HasLegacyExternalStorageAccess: appInfo is not null && (int)appInfo.TargetSdkVersion <= 29
+                HasLegacyExternalStorageAccess: (int)appInfo.TargetSdkVersion <= 29
                     && packageInfo.RequestedPermissions?.Contains("android.permission.WRITE_EXTERNAL_STORAGE") == true
-                        ? IsAppOpAllowed(context, appInfo, LegacyStorageOp) : null));
+                    ? IsAppOpAllowed(context, appInfo, LegacyStorageOp) : null);
+            permissionRisk = AppPermissionRiskCatalog.Analyze(input);
+            permissionRisk = AddPrivacyEvidence(context, packageManager, packageInfo, appInfo, packageName,
+                input, permissionRisk, analyzeCode, cancellationToken, catalog);
             return true;
         }
         catch (Exception exception) when (exception is PackageManager.NameNotFoundException
@@ -591,14 +613,46 @@ public static class AndroidAppInventoryApi
     private static SpecialAccessSnapshot ReadSpecialAccessSnapshot(Context context)
     {
         return new SpecialAccessSnapshot(
-            ReadSecureComponentPackages(context, Settings.Secure.EnabledAccessibilityServices),
-            ReadSecureComponentPackages(context, "enabled_notification_listeners"),
+            ReadEnabledAccessibilityServices(context),
+            ReadNotificationListeners(context),
             ReadSecureComponentPackages(context, "default_input_method"),
             ReadSecureComponentPackages(context, "autofill_service"),
             ReadActiveAdminPackages(context),
             ReadDefaultPackage(() => Telephony.Sms.GetDefaultSmsPackage(context)),
             ReadDefaultPackage(() => (context.GetSystemService(Context.TelecomService) as global::Android.Telecom.TelecomManager)?.DefaultDialerPackage),
             ReadSecureComponentPackages(context, "assistant"));
+    }
+
+    // Android can return the parent profile's enabled accessibility services to a
+    // managed profile. Keep the UID alongside the package to identify the owner.
+    private static HashSet<(string Package, int Uid)>? ReadEnabledAccessibilityServices(Context context)
+    {
+        try
+        {
+            if (context.GetSystemService(Context.AccessibilityService) is not
+                global::Android.Views.Accessibility.AccessibilityManager manager) return null;
+            var services = manager.GetEnabledAccessibilityServiceList(
+                global::Android.AccessibilityServices.FeedbackFlags.AllMask);
+            if (services is null) return null;
+            var result = new HashSet<(string Package, int Uid)>();
+            foreach (var service in services)
+                if (service.ResolveInfo?.ServiceInfo is { PackageName: { } package, ApplicationInfo: { } app })
+                    result.Add((package, app.Uid));
+            return result;
+        }
+        catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception)) { return null; }
+    }
+
+    private static HashSet<string>? ReadNotificationListeners(Context context)
+    {
+        try
+        {
+            // Android ignores notification listeners running inside a managed profile.
+            if (context.GetSystemService(Context.UserService) is not UserManager users || users.IsManagedProfile)
+                return null;
+            return ReadSecureComponentPackages(context, "enabled_notification_listeners");
+        }
+        catch (Exception exception) when (AndroidRecoverableException.IsMatch(exception)) { return null; }
     }
 
     private static string? ReadDefaultPackage(Func<string?> read)
@@ -864,7 +918,7 @@ public static class AndroidAppInventoryApi
     }
 
     private sealed record SpecialAccessSnapshot(
-        HashSet<string>? AccessibilityServicePackages,
+        HashSet<(string Package, int Uid)>? AccessibilityServicePackages,
         HashSet<string>? NotificationListenerPackages,
         HashSet<string>? InputMethodPackages = null,
         HashSet<string>? AutofillPackages = null,
@@ -874,12 +928,12 @@ public static class AndroidAppInventoryApi
         HashSet<string>? AssistantPackages = null)
     {
         public static SpecialAccessSnapshot Empty { get; } = new(
-            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<(string Package, int Uid)>(),
             new HashSet<string>(StringComparer.Ordinal));
 
-        public bool? HasAccessibilityService(string packageName)
+        public bool? HasAccessibilityService(string packageName, int uid)
         {
-            return AccessibilityServicePackages?.Contains(packageName);
+            return AccessibilityServicePackages?.Contains((packageName, uid));
         }
 
         public bool? HasNotificationListener(string packageName)
@@ -903,4 +957,5 @@ public sealed record AppInventoryQueryOptions(
     public static AppInventoryQueryOptions Full { get; } = new(true, true);
 
     public static AppInventoryQueryOptions WorkList { get; } = new(false, false);
+    internal bool CheckCodeInProfile { get; init; }
 }

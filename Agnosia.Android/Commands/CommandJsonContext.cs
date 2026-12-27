@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Agnosia.Android.Commands.Handlers;
+using Agnosia.Android.Api.Platform;
 using Agnosia.Models;
 
 namespace Agnosia.Android.Commands;
@@ -19,6 +20,8 @@ namespace Agnosia.Android.Commands;
 [JsonSerializable(typeof(PackageStateQuery))]
 [JsonSerializable(typeof(PackageStateResult))]
 [JsonSerializable(typeof(AppPermissionsRequest))]
+[JsonSerializable(typeof(AppRiskRequest))]
+[JsonSerializable(typeof(AppServiceModel))]
 [JsonSerializable(typeof(IReadOnlyList<AppPermissionSnapshot>))]
 [JsonSerializable(typeof(AppPermissionSnapshot[]))]
 [JsonSerializable(typeof(SetPackageHiddenRequest))]

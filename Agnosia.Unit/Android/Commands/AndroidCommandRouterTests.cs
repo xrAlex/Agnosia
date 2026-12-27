@@ -1,4 +1,5 @@
 using Agnosia.Android.Commands;
+using Agnosia.Models;
 using Xunit;
 
 namespace Agnosia.Unit.Android.Commands;
@@ -13,6 +14,31 @@ public sealed class AndroidCommandRouterTests
             AndroidCommandPriority.UserBlocking);
         Assert.Equal([AndroidCommandTransportKind.Provider, AndroidCommandTransportKind.Activity],
             AndroidCommandRouter.GetRoute(envelope, providerEnabled: true).Transports);
+    }
+
+    [Fact]
+    public void App_risk_query_uses_work_provider_with_activity_fallback()
+    {
+        var envelope = CreateEnvelope(AndroidCommandKind.QueryAppRisk,
+            AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive,
+            AndroidCommandPriority.Background);
+        Assert.Equal([AndroidCommandTransportKind.Provider, AndroidCommandTransportKind.Activity],
+            AndroidCommandRouter.GetRoute(envelope, providerEnabled: true).Transports);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Provider_only_risk_requests_never_fall_back_to_activity(bool enabled)
+    {
+        var envelope = CreateEnvelope(AndroidCommandKind.QueryAppRisk,
+            AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive,
+            AndroidCommandPriority.Background) with { ProviderOnly = true };
+        Assert.Equal([AndroidCommandTransportKind.Provider],
+            AndroidCommandRouter.GetRoute(envelope, providerEnabled: enabled).Transports);
+        Assert.Equal([AndroidCommandTransportKind.Provider],
+            AndroidCommandRouter.GetRoute(envelope, providerEnabled: enabled,
+                preference: CommandTransportPreference.Activity).Transports);
     }
 
     [Fact]

@@ -21,6 +21,7 @@ public static class AgnosiaActions
     public const string QueryAllFilesAccess = "agnosia.action.QUERY_ALL_FILES_ACCESS";
     public const string QueryPackageState = "agnosia.action.QUERY_PACKAGE_STATE";
     public const string QueryAppPermissions = "agnosia.action.QUERY_APP_PERMISSIONS";
+    public const string QueryAppRisk = "agnosia.action.QUERY_APP_RISK";
     public const string RequestAllFilesAccess = "agnosia.action.REQUEST_ALL_FILES_ACCESS";
     public const string InstallPackage = "agnosia.action.INSTALL_PACKAGE";
     public const string UninstallPackage = "agnosia.action.UNINSTALL_PACKAGE";
@@ -61,6 +62,7 @@ public static class AgnosiaActions
         QueryAllFilesAccess,
         QueryPackageState,
         QueryAppPermissions,
+        QueryAppRisk,
         RequestAllFilesAccess,
         InstallPackage,
         UninstallPackage,
@@ -104,6 +106,7 @@ public static class AgnosiaActions
         QueryAllFilesAccess,
         QueryPackageState,
         QueryAppPermissions,
+        QueryAppRisk,
         RequestAllFilesAccess,
         InstallPackage,
         UninstallPackage,

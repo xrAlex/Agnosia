@@ -37,6 +37,8 @@ public static partial class AppPermissionRiskCatalog
 
         public bool IsForegroundOnly(string permission) => ForegroundOnlyPermissions.Contains(permission);
 
+        public bool IsAppOpUnavailable(string permission) => UnavailableAppOpPermissions.Contains(permission);
+
         public bool HasHealthDataAccess => GetPermissionsByPrefix(HealthReadPrefix)
             .Any(p => p is not HealthBackground and not HealthHistory && HasEffectivePermission(p));
 

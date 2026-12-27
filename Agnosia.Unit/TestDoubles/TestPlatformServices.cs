@@ -148,6 +148,22 @@ public sealed class TestPlatformServices :
         return Task.FromResult(DashboardProfile);
     }
 
+    public List<(string PackageName, bool AnalyzeCode)> AppRiskRequests { get; } = [];
+    public Func<AppSnapshot, CancellationToken, Task<AppSnapshot?>>? BackgroundRiskHandler { get; set; }
+
+    public Task<AppSnapshot?> LoadBackgroundAppRiskAsync(AppSnapshot app, CancellationToken cancellationToken)
+        => BackgroundRiskHandler?.Invoke(app, cancellationToken) ?? Task.FromResult<AppSnapshot?>(null);
+
+    public Func<AppSnapshot, bool, CancellationToken, Task<AppSnapshot?>>? LoadAppRiskHandler { get; set; }
+
+    public Task<AppSnapshot?> LoadAppRiskAsync(AppSnapshot app, bool analyzeCode, CancellationToken cancellationToken = default)
+    {
+        AppRiskRequests.Add((app.PackageName, analyzeCode));
+        return LoadAppRiskHandler?.Invoke(app, analyzeCode, cancellationToken) ??
+            Task.FromResult<AppSnapshot?>(AppInventory.PersonalApps.Concat(AppInventory.WorkApps)
+                .FirstOrDefault(item => item.Profile == app.Profile && item.PackageName == app.PackageName) ?? app);
+    }
+
     public Task<DashboardAppInventorySnapshot> LoadAppInventoryAsync(
         DashboardSnapshot profileSnapshot,
         CancellationToken cancellationToken = default)

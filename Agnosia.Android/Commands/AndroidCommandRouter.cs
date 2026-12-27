@@ -10,6 +10,9 @@ internal static class AndroidCommandRouter
         if (envelope.TargetProfile == AndroidCommandTargetProfile.Personal)
             return new AndroidCommandRoute([AndroidCommandTransportKind.DirectLocal]);
 
+        if (envelope.ProviderOnly)
+            return new AndroidCommandRoute([AndroidCommandTransportKind.Provider]);
+
         if (preference == CommandTransportPreference.Activity)
             return new AndroidCommandRoute([AndroidCommandTransportKind.Activity]);
 

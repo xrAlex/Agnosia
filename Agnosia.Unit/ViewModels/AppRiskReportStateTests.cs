@@ -103,13 +103,12 @@ public sealed class AppRiskReportStateTests
     }
 
     [Fact]
-    public void Incomplete_check_metadata_does_not_leak_to_ui()
+    public void Incomplete_check_metadata_is_explained_without_technical_identifiers()
     {
         var snapshot = Snapshot() with { PermissionRiskUnavailableChecks = ["android.permission.TEST"] };
         var text = VisibleText(AppRiskReportBuilder.Build(snapshot, true, false, false));
-        Assert.Contains("Проверка не выявила опасных возможностей.", text);
-        Assert.DoesNotContain("неполная", text);
-        Assert.DoesNotContain("недоступна", text);
+        Assert.Contains("Не удалось проверить некоторые разрешения.", text);
+        Assert.DoesNotContain("Признаков повышенного риска не найдено.", text);
         Assert.DoesNotContain("TEST", text);
     }
 

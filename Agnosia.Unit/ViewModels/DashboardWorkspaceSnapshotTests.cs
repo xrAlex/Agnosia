@@ -8,6 +8,49 @@ namespace Agnosia.Unit.ViewModels;
 public sealed class DashboardWorkspaceSnapshotTests
 {
     [Fact]
+    public async Task Overview_counts_installed_and_hidden_user_apps_without_a_complete_code_check()
+    {
+        var checkedApp = TestSnapshots.App(ProfileKind.Personal, "test.checked") with
+        {
+            PrivacyReport = new() { CodeState = ApkCheckState.Checked }
+        };
+        var partial = TestSnapshots.App(ProfileKind.Personal, "test.partial") with
+        {
+            PrivacyReport = new() { CodeState = ApkCheckState.Partial }
+        };
+        var pending = TestSnapshots.App(ProfileKind.Work, "test.pending");
+        var limited = TestSnapshots.App(ProfileKind.Work, "test.limited") with
+        {
+            PrivacyReport = new() { CodeState = ApkCheckState.LimitReached,
+                Coverage = new() { DexFiles = 1, DexRead = 0, Gaps = ApkCoverageGap.CodeLimit, NativeFiles = 3 } }
+        };
+        var services = new TestPlatformServices
+        {
+            DashboardProfile = TestSnapshots.Dashboard(),
+            AppInventory = new DashboardAppInventorySnapshot(
+                [checkedApp, partial, TestSnapshots.App(ProfileKind.Personal, "test.system", isSystem: true)],
+                [pending, limited, TestSnapshots.App(ProfileKind.Work, "test.hidden", isInstalled: false, isHidden: true),
+                TestSnapshots.App(ProfileKind.Work, "test.removed", isInstalled: false)])
+        };
+        var owner = TestWorkspaceFactory.Create(services);
+        await owner.EnsureInitializedAsync();
+        await AsyncAssert.EventuallyAsync(() => owner.HasCurrentOverviewInventory, "Inventory should load.");
+        Assert.Equal("Основной код проверен у 1 из 5\nЧастично — 1\nНедоступен — 1\nС библиотеками — 1",
+            owner.RiskCodeCoverageText);
+
+        var changes = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        owner.PropertyChanged += (_, args) => changes.Enqueue(args.PropertyName);
+        services.AppInventory = new DashboardAppInventorySnapshot(
+            [checkedApp, partial with { PrivacyReport = new() { CodeState = ApkCheckState.Checked } }],
+            [pending with { PrivacyReport = new() { CodeState = ApkCheckState.Checked } },
+                limited with { PrivacyReport = new() { CodeState = ApkCheckState.Checked } }]);
+        await owner.RefreshCommand.ExecuteAsync(null);
+        await AsyncAssert.EventuallyAsync(() => owner.HasCurrentOverviewInventory &&
+            owner.RiskCodeCoverageText == "Основной код проверен у 4 из 4", "Coverage should refresh.");
+        Assert.Contains(nameof(owner.RiskCodeCoverageText), changes);
+    }
+
+    [Fact]
     public async Task Returning_to_apps_refreshes_lazy_icon_bindings_without_resetting_the_list()
     {
         var services = new TestPlatformServices

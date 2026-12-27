@@ -37,8 +37,12 @@ public static partial class AppPermissionRiskCatalog
             _orderedPermissions = orderedPermissions;
             _permissions = new HashSet<string>(StringComparer.Ordinal);
             AddDistinct(orderedPermissions, _permissions, requestedPermissions);
-            AddDistinct(orderedPermissions, _permissions, servicePermissions);
             _manifestPermissions = orderedPermissions.ToArray();
+            // A service's permission protects its caller. Only binding contracts identify roles
+            // here, and they still require independent confirmation that the role is enabled.
+            AddDistinct(orderedPermissions, _permissions, servicePermissions.Where(permission =>
+                permission is BindAccessibilityService or BindNotificationListenerService or BindVpnService
+                    or BindInputMethod or BindAutofillService or BindDeviceAdmin));
             AddInferredSpecialAccessPermissions(input, orderedPermissions, _permissions);
 
             _foregroundServiceTypes = NormalizeDistinctSet(input.ForegroundServiceTypes);

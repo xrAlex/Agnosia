@@ -67,6 +67,83 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         return _dashboardReader.LoadAppInventoryAsync(profileSnapshot, cancellationToken);
     }
 
+    public Task<AppSnapshot?> LoadAppRiskAsync(
+        AppSnapshot app, bool analyzeCode, CancellationToken cancellationToken = default)
+        => QueryAppRiskAsync(app, analyzeCode, false, cancellationToken);
+
+    public Task<AppSnapshot?> LoadBackgroundAppRiskAsync(AppSnapshot app, CancellationToken cancellationToken)
+        => QueryAppRiskAsync(app, true, true, cancellationToken);
+
+    private static async Task<AppSnapshot?> QueryAppRiskAsync(
+        AppSnapshot app, bool analyzeCode, bool background, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (app.IsSystem || !AppRiskCommandContract.IsValidPackageName(app.PackageName)) return null;
+
+        if (app.Profile == ProfileKind.Personal)
+        {
+            var result = await Task.Run(() => Packages.AndroidAppInventoryApi.QueryAppRiskAsync(
+                global::Android.App.Application.Context, app.PackageName, analyzeCode, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return AppRiskCommandContract.Apply(app, result);
+        }
+        if (app.Profile != ProfileKind.Work) return null;
+
+        var operationId = analyzeCode ? Guid.NewGuid() : Guid.Empty;
+        var center = ServiceRegistry.GetRequiredService<AndroidCommandCenter>();
+        AndroidCommandEnvelope CreateRequest(bool poll = false, bool cancel = false) =>
+            new(Guid.NewGuid(), AndroidCommandKind.QueryAppRisk,
+                AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive,
+                AndroidCommandPriority.Background, poll || cancel ? TimeSpan.FromMilliseconds(1500)
+                    : analyzeCode ? TimeSpan.FromSeconds(22) : TimeSpan.FromSeconds(30),
+                JsonSerializer.Serialize(new AppRiskRequest(app.PackageName, analyzeCode, operationId, poll, cancel),
+                CommandJsonContext.Default.AppRiskRequest)) { ProviderOnly = background || poll || cancel };
+
+        AndroidCommandResultEnvelope response;
+        try
+        {
+            var pollingStarted = false;
+            response = await center.ExecuteAsync(CreateRequest(), cancellationToken).ConfigureAwait(false);
+            for (var attempt = 0; background && !response.Succeeded &&
+                 AppRiskCommandContract.BackgroundStartDelay(response.ErrorCode, attempt) is { } delay; attempt++)
+            {
+                await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+                response = await center.ExecuteAsync(CreateRequest(), cancellationToken).ConfigureAwait(false);
+            }
+            var deadline = System.Diagnostics.Stopwatch.StartNew();
+            while ((response.Succeeded && response.PayloadJson == AppRiskCommandContract.PendingPayload)
+                   || (!response.Succeeded && AppRiskCommandContract.IsTransientPollFailure(response.ErrorCode)
+                       && pollingStarted))
+            {
+                if (!analyzeCode || deadline.Elapsed >= TimeSpan.FromSeconds(22))
+                    throw new TimeoutException("Проверка приложения не завершилась вовремя.");
+                await Task.Delay(TimeSpan.FromMilliseconds(background ? 400 : 300), cancellationToken).ConfigureAwait(false);
+                pollingStarted = true;
+                response = await center.ExecuteAsync(CreateRequest(poll: true), cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (System.OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            if (analyzeCode) _ = CancelRemoteAsync(center, CreateRequest(cancel: true));
+            throw;
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!response.Succeeded) throw new InvalidOperationException(response.Message);
+        if (response.PayloadJson is null
+            || System.Text.Encoding.UTF8.GetByteCount(response.PayloadJson) > AppRiskCommandContract.MaxResponseBytes)
+            throw new InvalidOperationException("Не удалось получить результат проверки приложения.");
+        var model = JsonSerializer.Deserialize(response.PayloadJson, CommandJsonContext.Default.AppServiceModel);
+        return AppRiskCommandContract.Apply(app, model);
+    }
+
+    private static async Task CancelRemoteAsync(AndroidCommandCenter center, AndroidCommandEnvelope request)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        try { await center.ExecuteAsync(request, timeout.Token).ConfigureAwait(false); }
+        catch (Exception) { /* The remote operation also has its own deadline. */ }
+    }
+
     public Task<byte[]?> LoadAppIconAsync(
         AppSnapshot app,
         CancellationToken cancellationToken = default)

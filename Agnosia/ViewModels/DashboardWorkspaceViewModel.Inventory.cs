@@ -50,6 +50,7 @@ public partial class DashboardWorkspaceViewModel
 
     private void CancelInventoryLoad(bool updateProgressState)
     {
+        CancelBackgroundRiskChecks();
         if (_inventoryLoadCancellation is not null)
         {
             _inventoryLoadCancellation.Cancel();

@@ -40,6 +40,7 @@ internal static class AndroidServiceCollectionExtensions
         services.AddSingleton<IAndroidCommandHandler>(_ => new SetPackageHiddenCommandHandler(false));
         services.AddSingleton<IAndroidCommandHandler, QueryPackageStateCommandHandler>();
         services.AddSingleton<IAndroidCommandHandler, QueryAppPermissionsCommandHandler>();
+        services.AddSingleton<IAndroidCommandHandler, QueryAppRiskCommandHandler>();
 #if AGNOSIA_ANDROID
         services.AddSingleton<AndroidCommandExecutionContextFactory>();
         services.AddSingleton<IAndroidCommandTransport, DirectLocalCommandTransport>();

@@ -10,7 +10,7 @@ internal static class ProviderCommandPolicy
         or AndroidCommandKind.QueryPackageState or AndroidCommandKind.FreezePackage
         or AndroidCommandKind.UnfreezePackage or AndroidCommandKind.ClearLogs
         or AndroidCommandKind.SynchronizePreference
-        or AndroidCommandKind.QueryAppPermissions;
+        or AndroidCommandKind.QueryAppPermissions or AndroidCommandKind.QueryAppRisk;
 
     public static bool IsMutation(AndroidCommandKind kind) => kind is AndroidCommandKind.FreezePackage
         or AndroidCommandKind.UnfreezePackage or AndroidCommandKind.ClearLogs

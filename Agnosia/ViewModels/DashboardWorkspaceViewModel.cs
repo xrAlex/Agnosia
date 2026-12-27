@@ -472,11 +472,51 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     internal bool IsLockdownModuleEnabled => LockdownModule?.IsEnabled == true;
     internal bool IsRiskEngineModuleEnabled => RiskEngineModule?.IsEnabled != false;
 
-    public int RiskyAppsCount => CriticalRiskAppsCount;
+    public int RiskyAppsCount => CriticalRiskAppsCount + CountRiskyApps(AppPermissionRiskLevel.Dangerous);
 
     public int CriticalRiskAppsCount => CountRiskyApps(AppPermissionRiskLevel.Critical);
 
-    public string RiskSummarySupportText => "Приложения которые могут следить за пользователем";
+    public string RiskSummarySupportText => $"Критический — {CriticalRiskAppsCount}\nПовышенный — {CountRiskyApps(AppPermissionRiskLevel.Dangerous)}";
+
+    public string RiskCodeCoverageText
+    {
+        get
+        {
+            var total = 0;
+            var complete = 0;
+            var partial = 0;
+            var unavailable = 0;
+            var withLibraries = 0;
+            var checkingInProfile = false;
+            foreach (var app in _personalApps.Concat(_workApps))
+            {
+                if (app.Snapshot.IsSystem || !(app.Snapshot.IsInstalled || app.Snapshot.IsHidden)) continue;
+                total++;
+                checkingInProfile |= app.Snapshot.PrivacyReport?.CheckingInProfile == true;
+                var coverage = app.Snapshot.PrivacyReport?.Coverage;
+                if (coverage?.NativeFiles > 0) withLibraries++;
+                if (coverage?.HasMore == true) continue;
+                if (coverage is { DexRead: 0 })
+                {
+                    unavailable++;
+                    continue;
+                }
+                switch (app.Snapshot.PrivacyReport?.CodeState)
+                {
+                    case ApkCheckState.Checked: complete++; break;
+                    case ApkCheckState.Unavailable: unavailable++; break;
+                    case ApkCheckState.LimitReached or ApkCheckState.Protected or ApkCheckState.Partial: partial++; break;
+                }
+            }
+            if (total == 0) return string.Empty;
+            var text = $"Основной код проверен у {complete} из {total}";
+            if (partial > 0) text += $"\nЧастично — {partial}";
+            if (unavailable > 0) text += $"\nНедоступен — {unavailable}";
+            if (withLibraries > 0) text += $"\nС библиотеками — {withLibraries}";
+            if (checkingInProfile) text += "\nОбновите список позже, чтобы увидеть результаты рабочего профиля.";
+            return text;
+        }
+    }
 
     public bool IsPermissionWarningVisible => MissingPermissionCount > 0;
 
@@ -1000,6 +1040,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     internal void OpenAppControl(AppItemViewModel app)
     {
+        CancelBackgroundRiskChecks();
+        SelectedApp?.CancelRiskRefresh();
         ++_appControlGeneration;
         app.SetOperationFeedback(null);
         SelectedApp = app;
@@ -1008,14 +1050,44 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         if (app.IsPermissionDetailsExpanded) _ = app.Permissions.RefreshCommand.ExecuteAsync(null);
     }
 
-    internal async Task RefreshAppRiskAsync(AppItemViewModel app)
+    internal async Task RefreshAppRiskAsync(AppItemViewModel app, CancellationToken cancellationToken)
     {
-        var profile = _lastProfileSnapshot ?? await _dashboardService.LoadDashboardProfileAsync();
-        var inventory = await Task.Run(() => _dashboardService.LoadAppInventoryAsync(profile));
-        var fresh = inventory.PersonalApps.Concat(inventory.WorkApps)
-            .FirstOrDefault(item => item.Profile == app.Profile && item.PackageName == app.PackageName);
-        if (fresh is null) throw new InvalidOperationException("Оценка приложения недоступна.");
-        await InvokeOnUiThreadActionAsync(() => app.ApplySnapshot(app.Snapshot.WithPermissionRiskFrom(fresh)));
+        var generation = _appControlGeneration;
+        var requested = app.Snapshot;
+        if (requested.IsSystem || !IsRiskEngineModuleEnabled) return;
+
+        async Task<bool> UpdateAsync(bool analyzeCode)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var fresh = await _dashboardService.LoadAppRiskAsync(requested, analyzeCode, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (fresh is null || fresh.IsSystem || fresh.PackageName != requested.PackageName || fresh.Profile != requested.Profile)
+                throw new InvalidOperationException("Оценка приложения недоступна.");
+            var continueWithCode = false;
+            await InvokeOnUiThreadActionAsync(() =>
+            {
+                if (cancellationToken.IsCancellationRequested || !IsRiskEngineModuleEnabled ||
+                    generation != _appControlGeneration || SelectedApp is not null && !ReferenceEquals(SelectedApp, app)
+                    || app.Snapshot.IsSystem)
+                    return;
+                var id = requested.PrivacyReport?.InstallationId;
+                if (id != app.Snapshot.PrivacyReport?.InstallationId) return;
+                app.ApplySnapshot(app.Snapshot.WithPermissionRiskFrom(fresh));
+                NotifyRiskMetricsChanged();
+                requested = app.Snapshot;
+                continueWithCode = requested.PrivacyReport is { } report &&
+                    (analyzeCode ? report.Coverage?.HasMore == true : report.NeedsCodeCheck);
+            });
+            return continueWithCode;
+        }
+
+        if (!await UpdateAsync(false)) return;
+        while (true)
+        {
+            var before = requested.PrivacyReport?.Coverage;
+            if (!await UpdateAsync(true) || requested.PrivacyReport?.Coverage == before) break;
+            await Task.Delay(35, cancellationToken);
+        }
     }
 
     internal AppPermissionsViewModel CreateAppPermissions(AppItemViewModel app)
@@ -1033,10 +1105,12 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     internal void CloseAppControl()
     {
+        SelectedApp?.CancelRiskRefresh();
         ++_appControlGeneration;
         SelectedApp?.SetOperationFeedback(null);
         IsAppControlWindowOpen = false;
         SelectedApp = null;
+        StartBackgroundRiskChecks();
     }
 
     [RelayCommand]
@@ -1640,10 +1714,17 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     private void ApplyInventorySnapshot(DashboardAppInventorySnapshot snapshot)
     {
+        var previousRevision = SelectedApp?.Snapshot.PrivacyReport?.InstallationId;
         var retainedKeys = new HashSet<AppItemKey>();
         _personalApps = UpdateAppItems(snapshot.PersonalApps, retainedKeys);
         _workApps = UpdateAppItems(snapshot.WorkApps, retainedKeys);
         DisposeStaleAppItems(retainedKeys);
+        StartBackgroundRiskChecks();
+        if (SelectedApp is { ShowRiskSection: true } selected &&
+            selected.Snapshot.PrivacyReport is { } current &&
+            (current.InstallationId != previousRevision ||
+             current.NeedsCodeCheck && !selected.IsRiskRefreshing))
+            _ = selected.RefreshRiskAsync();
 
         OnPropertyChanged(nameof(PersonalAppsCount));
         OnPropertyChanged(nameof(WorkAppsCount));
@@ -2059,7 +2140,10 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(HasModules));
         if (wasLockdownModuleEnabled != IsLockdownModuleEnabled) NotifyLockdownModuleStateChanged();
         if (wasRiskEngineModuleEnabled != IsRiskEngineModuleEnabled)
+        {
             foreach (var app in _appItemCache.Values) app.NotifyRiskEngineModuleStateChanged();
+            StartBackgroundRiskChecks();
+        }
         NotifyOverviewMetricsChanged();
     }
 
@@ -2251,12 +2335,18 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(HiddenWorkAppsCount));
         OnPropertyChanged(nameof(InteractionAccessAppsCount));
         OnPropertyChanged(nameof(IsRiskSummaryVisible));
-        OnPropertyChanged(nameof(RiskyAppsCount));
-        OnPropertyChanged(nameof(CriticalRiskAppsCount));
-        OnPropertyChanged(nameof(RiskSummarySupportText));
+        NotifyRiskMetricsChanged();
         OnPropertyChanged(nameof(IsPermissionWarningVisible));
         OnPropertyChanged(nameof(PermissionStateValue));
         OnPropertyChanged(nameof(PermissionStateSupportText));
+    }
+
+    private void NotifyRiskMetricsChanged()
+    {
+        OnPropertyChanged(nameof(RiskyAppsCount));
+        OnPropertyChanged(nameof(CriticalRiskAppsCount));
+        OnPropertyChanged(nameof(RiskSummarySupportText));
+        OnPropertyChanged(nameof(RiskCodeCoverageText));
     }
 
     private AgnosiaModuleViewModel? RiskEngineModule =>

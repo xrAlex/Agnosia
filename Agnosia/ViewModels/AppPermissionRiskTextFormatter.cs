@@ -8,38 +8,42 @@ internal static class AppPermissionRiskTextFormatter
     private const string AndroidHealthPermissionPrefix = "android.permission.health.";
     private static readonly PermissionReasonRule[] SpecificPermissionReasonRules =
     [
-        new(["READ_SMS", "RECEIVE_SMS", "SEND_SMS"], "может читать или отправлять SMS"),
+        new(["READ_SMS"], "может читать сохранённые SMS"),
+        new(["RECEIVE_SMS"], "может получать новые SMS"),
+        new(["SEND_SMS"], "может отправлять SMS"),
         new(["ANSWER_PHONE_CALLS"], "может отвечать на телефонные звонки"),
-        new(["READ_CALL_LOG", "WRITE_CALL_LOG", "READ_PHONE_NUMBERS", "READ_PHONE_STATE"], "имеет доступ к звонкам или телефонным данным"),
-        new(["READ_CONTACTS", "GET_ACCOUNTS"], "может читать контакты или аккаунты"),
+        new(["READ_CALL_LOG"], "может читать журнал звонков"),
+        new(["WRITE_CALL_LOG"], "может изменять журнал звонков"),
+        new(["READ_PHONE_NUMBERS"], "может узнать ваш номер телефона"),
+        new(["READ_PHONE_STATE"], "может узнать, идёт ли звонок"),
+        new(["READ_CONTACTS"], "может читать контакты"),
+        new(["GET_ACCOUNTS"], "может видеть доступные ему аккаунты"),
         new(["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION"], "имеет доступ к геолокации"),
         new(["ACCESS_MEDIA_LOCATION"], "может читать геометки внутри фото и видео"),
         new(["CAMERA"], "может использовать камеру"),
-        new(["FOREGROUND_SERVICE_CAMERA"], "может держать камеру активной через foreground service"),
+        new(["FOREGROUND_SERVICE_CAMERA"], "запрашивает разрешение продолжать съёмку в фоне"),
         new(["RECORD_AUDIO"], "может использовать микрофон"),
-        new(["FOREGROUND_SERVICE_MICROPHONE"], "может держать микрофон активным через foreground service"),
-        new(["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "READ_MEDIA_VISUAL_USER_SELECTED", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "MANAGE_EXTERNAL_STORAGE"], "имеет доступ к файлам"),
+        new(["FOREGROUND_SERVICE_MICROPHONE"], "запрашивает разрешение продолжать запись звука в фоне"),
+        new(["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "MANAGE_EXTERNAL_STORAGE"], "имеет доступ к файлам"),
         new(["READ_MEDIA_VISUAL_USER_SELECTED"], "имеет доступ к выбранным фото или видео"),
-        new(["BIND_ACCESSIBILITY_SERVICE", "SYSTEM_ALERT_WINDOW", "BIND_NOTIFICATION_LISTENER_SERVICE"], "может читать данные с экрана, уведомления или показывать окна поверх других приложений"),
-        new(["BIND_ACCESSIBILITY_SERVICE"], "может управлять интерфейсом"),
+        new(["BIND_ACCESSIBILITY_SERVICE"], "может использовать службу специальных возможностей"),
         new(["BIND_NOTIFICATION_LISTENER_SERVICE"], "может читать уведомления"),
         new(["SYSTEM_ALERT_WINDOW"], "может показывать окна поверх других приложений"),
         new(["BIND_VPN_SERVICE"], "может направлять трафик через VPN-сервис"),
         new(["PACKAGE_USAGE_STATS"], "может видеть статистику использования приложений"),
         new(["QUERY_ALL_PACKAGES"], "может видеть список установленных приложений"),
-        new(["FOREGROUND_SERVICE_MEDIA_PROJECTION"], "может записывать экран устройства"),
-        new(["READ_ASSIST_STRUCTURE_SCREEN_CONTENT"], "может получать содержимое экрана через assistant API"),
-        new(["REQUEST_INSTALL_PACKAGES"], "может устанавливать APK из внешних источников"),
+        new(["FOREGROUND_SERVICE_MEDIA_PROJECTION"], "поддерживает запись или трансляцию экрана"),
+        new(["READ_ASSIST_STRUCTURE_SCREEN_CONTENT"], "запрашивает доступ к экрану в роли помощника"),
+        new(["REQUEST_INSTALL_PACKAGES"], "может предлагать установку приложений из APK-файлов"),
         new(["RECEIVE_BOOT_COMPLETED"], "может запускаться после перезагрузки устройства"),
-        new(["REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"], "может обходить ограничения энергосбережения"),
-        new(["SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM"], "может запускать приложение по расписанию"),
-        new(["FOREGROUND_SERVICE"], "может длительно работать в фоне"),
+        new(["SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM"], "может запускать задачи по расписанию"),
         new(["ACCESS_NETWORK_STATE"], "может отслеживать состояние сети"),
         new(["ACCESS_LOCAL_NETWORK"], "может обращаться к устройствам в локальной сети"),
-        new(["NEARBY_WIFI_DEVICES"], "может видеть окружающие Wi-Fi сети и подключаться к ним"),
-        new(["BLUETOOTH_CONNECT", "BLUETOOTH_SCAN"], "может использовать Bluetooth для поиска или обмена с устройствами рядом"),
-        new(["NFC"], "может использовать NFC модуль"),
-        new(["RANGING"], "может оценивать расстояние до  соседних устройств")
+        new(["NEARBY_WIFI_DEVICES"], "может находить устройства Wi-Fi поблизости"),
+        new(["BLUETOOTH_SCAN"], "может искать устройства Bluetooth"),
+        new(["BLUETOOTH_CONNECT"], "может обмениваться данными с подключёнными устройствами Bluetooth"),
+        new(["NFC"], "может использовать NFC"),
+        new(["RANGING", "UWB_RANGING"], "может измерять расстояние до устройств поблизости")
     ];
 
     public static string FormatPermissionInlineList(IReadOnlyList<string> permissions)
@@ -58,9 +62,9 @@ internal static class AppPermissionRiskTextFormatter
     {
         return permissionRiskLevel switch
         {
-            AppPermissionRiskLevel.Critical => "Имеет опасные разрешения",
-            AppPermissionRiskLevel.Dangerous => "Повышенный риск по разрешениям",
-            _ => "Разрешения: OK"
+            AppPermissionRiskLevel.Critical => "Критический риск",
+            AppPermissionRiskLevel.Dangerous => "Повышенный риск",
+            _ => "Признаков повышенного риска не найдено"
         };
     }
 
@@ -76,17 +80,21 @@ internal static class AppPermissionRiskTextFormatter
 
         AddSpecificPermissionReasons(riskyPermissions, reasons);
 
-        if (breakdown.PersistenceScore > 0)
-            reasons.Add("может запускаться или продолжать работу в фоне");
+        bool Has(string name) => riskyPermissions.Contains(name) || riskyPermissions.Contains(AndroidPermissionPrefix + name);
+        if (breakdown.PersistenceScore > 0 && !Has("RECEIVE_BOOT_COMPLETED") &&
+            !Has("FOREGROUND_SERVICE_CAMERA") && !Has("FOREGROUND_SERVICE_MICROPHONE"))
+            reasons.Add("может продолжать работу в фоне");
 
-        if (breakdown.ExfiltrationScore > 0)
+        if (breakdown.ExfiltrationScore > 0 && Has("INTERNET"))
             reasons.Add("имеет доступ в интернет");
 
         if (breakdown.ControlSurfaceScore > 0)
-            reasons.Add("получило доступ к чувствительной системной поверхности");
+            reasons.Add("включены особые разрешения Android");
 
         if (breakdown.StealthScore > 0)
-            reasons.Add("может обходить ограничения фоновой работы");
+            reasons.Add("для приложения отключена оптимизация расхода батареи");
+        else if (Has("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"))
+            reasons.Add("просит не ограничивать работу в фоне для экономии батареи");
 
         return reasons.Count == 0 ? [] : reasons.ToArray();
     }
@@ -124,9 +132,12 @@ internal static class AppPermissionRiskTextFormatter
     {
         public bool Matches(string permission)
         {
+            var name = permission.AsSpan();
+            if (name.StartsWith(AndroidPermissionPrefix, StringComparison.Ordinal))
+                name = name[AndroidPermissionPrefix.Length..];
             foreach (var token in Tokens)
             {
-                if (permission.Contains(token, StringComparison.Ordinal)) return true;
+                if (name.SequenceEqual(token)) return true;
             }
 
             return false;

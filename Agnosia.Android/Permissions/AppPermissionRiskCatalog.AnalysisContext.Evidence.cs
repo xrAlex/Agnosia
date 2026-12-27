@@ -57,6 +57,7 @@ public static partial class AppPermissionRiskCatalog
                 return AppPermissionRiskEvidenceState.Denied;
             if (TryGetSpecialAccessState(permission, out var specialState) && specialState == false)
                 return AppPermissionRiskEvidenceState.Disabled;
+            if (IsAppOpUnavailable(permission)) return AppPermissionRiskEvidenceState.Unknown;
             if (HasEffectivePermission(permission) && IsForegroundOnly(permission))
                 return AppPermissionRiskEvidenceState.ForegroundOnly;
             if (GetGrantStatus(permission) == PermissionGrantStatus.Granted)

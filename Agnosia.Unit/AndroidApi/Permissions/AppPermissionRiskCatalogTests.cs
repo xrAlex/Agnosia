@@ -796,6 +796,24 @@ public sealed class AppPermissionRiskCatalogTests
     }
 
     [Fact]
+    public void Unknown_camera_app_op_does_not_confirm_critical_background_access()
+    {
+        const string camera = "android.permission.CAMERA";
+        var result = AppPermissionRiskCatalog.Analyze(new AppPermissionRiskInput(
+            [camera, "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.INTERNET"],
+            DeviceSdkVersion: 34,
+            TargetSdkVersion: 34,
+            ForegroundServiceTypes: ["camera"],
+            GrantedPermissions: [camera],
+            UnavailableAppOpPermissions: [camera]));
+
+        Assert.NotEqual(AppPermissionRiskLevel.Critical, result.Level);
+        Assert.DoesNotContain("CR-CAM-PERSIST-01", result.MatchedRuleIds);
+        Assert.Contains(camera, result.RuntimePermissions);
+        Assert.Contains(camera, result.UnavailableChecks);
+    }
+
+    [Fact]
     public void Analyze_does_not_apply_android_17_local_network_rule_to_lower_targets()
     {
         var result = AppPermissionRiskCatalog.Analyze(new AppPermissionRiskInput(

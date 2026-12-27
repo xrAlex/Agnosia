@@ -96,6 +96,9 @@ public sealed partial class DummyActivity
                 case AgnosiaActions.QueryAppPermissions:
                     RunCommandCenterAction(AndroidCommandKind.QueryAppPermissions, "Android не смог получить разрешения приложения.");
                     break;
+                case AgnosiaActions.QueryAppRisk:
+                    RunCommandCenterAction(AndroidCommandKind.QueryAppRisk, "Android не смог проверить приложение.");
+                    break;
                 case AgnosiaActions.RequestAllFilesAccess:
                     ActionRequestAllFilesAccess();
                     break;
@@ -194,7 +197,7 @@ public sealed partial class DummyActivity
             kind,
             targetProfile,
             AndroidCommandInteractivity.NonInteractive,
-            AndroidCommandPriority.Refresh,
+            kind == AndroidCommandKind.QueryAppRisk ? AndroidCommandPriority.Background : AndroidCommandPriority.Refresh,
             TimeSpan.FromSeconds(30),
             payloadJson);
 

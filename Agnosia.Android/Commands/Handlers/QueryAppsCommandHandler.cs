@@ -93,7 +93,12 @@ internal sealed class QueryAppsCommandHandler : IAndroidCommandHandler
                 showAll,
                 isRiskEngineEnabled,
                 out var cachedQuery))
+        {
+            if (context.Transport == AndroidCommandTransportKind.Activity)
+                foreach (var package in cachedQuery.TakePendingRiskChecks())
+                    AndroidAppInventoryApi.QueueProfileCheck(package);
             return cachedQuery;
+        }
 
         var models = await Task.Run(() => AndroidAppInventoryApi.QueryInstalledApps(
             context.Context,
@@ -102,7 +107,10 @@ internal sealed class QueryAppsCommandHandler : IAndroidCommandHandler
             admin,
             showAll,
             cancellationToken,
-            AppInventoryQueryOptions.WorkList,
+            AppInventoryQueryOptions.WorkList with
+            {
+                CheckCodeInProfile = context.Transport == AndroidCommandTransportKind.Activity
+            },
             knownPackageNames), cancellationToken).ConfigureAwait(false);
 
         var interactionPackages = admin is not null && context.PolicyManager is not null

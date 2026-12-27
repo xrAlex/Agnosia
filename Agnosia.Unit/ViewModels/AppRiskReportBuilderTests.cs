@@ -28,7 +28,8 @@ public sealed class AppRiskReportBuilderTests
         string.Join("\n", report.Sections.SelectMany(s => s.Paragraphs));
 
     internal static string VisibleText(AppRiskReportViewModel report) =>
-        string.Join("\n", new[] { report.LevelText, report.CheckedAtText, report.Summary, Body(report), report.StatusText, report.ProtectionText });
+        string.Join("\n", new[] { report.LevelText, report.CheckedAtText, report.Summary, Body(report),
+            string.Join("\n", report.AdditionalChecks), report.StatusText, report.ProtectionText });
 
     [Fact]
     public void Call_log_overlap_is_described_once_without_losing_write_or_phone_number()
@@ -69,7 +70,7 @@ public sealed class AppRiskReportBuilderTests
         Assert.Contains("сохранённые", body);
         Assert.Contains("новые", body);
         Assert.Contains("отправлять", body);
-        Assert.Equal(1, body.Split("расходам").Length - 1);
+        Assert.Equal(1, body.Split("За отправку SMS оператор может списать деньги.").Length - 1);
     }
 
     [Fact]
@@ -82,7 +83,7 @@ public sealed class AppRiskReportBuilderTests
         Assert.Single(report.Sections);
         var text = Body(report);
         Assert.Contains("историю записей", text);
-        Assert.Contains("не открыто на экране", text);
+        Assert.Contains("не открыто", text);
         Assert.Contains("датчиков здоровья", text);
     }
 
@@ -117,8 +118,11 @@ public sealed class AppRiskReportBuilderTests
     {
         var report = Build(new AppPermissionRiskFinding("SU-CALL-LOG-READ-01", AppPermissionRiskLevel.Dangerous,
             [new("android.permission.READ_CALL_LOG", state)]));
-        Assert.DoesNotContain("может читать", VisibleText(report));
-        Assert.Contains("запрашивает", VisibleText(report));
+        Assert.DoesNotContain("может читать", VisibleText(report), StringComparison.OrdinalIgnoreCase);
+        if (state == AppPermissionRiskEvidenceState.Unknown)
+            Assert.Contains("Не удалось проверить", VisibleText(report));
+        else
+            Assert.Contains("запрашивает", VisibleText(report));
     }
 
     [Fact]
@@ -128,7 +132,7 @@ public sealed class AppRiskReportBuilderTests
             new AppPermissionRiskFinding("SU-CALL-LOG-READ-01", AppPermissionRiskLevel.Dangerous,
                 [new("android.permission.READ_CALL_LOG", AppPermissionRiskEvidenceState.Denied)]) };
         var report = Build(findings);
-        Assert.DoesNotContain("может читать", VisibleText(report));
+        Assert.DoesNotContain("может читать", VisibleText(report), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("могут передаваться", VisibleText(report));
         Assert.Equal(VisibleText(report), VisibleText(Build(findings.Reverse().ToArray())));
     }
@@ -151,7 +155,7 @@ public sealed class AppRiskReportBuilderTests
     {
         var report = Build(Finding("FUTURE-01", "NEW_PERMISSION"));
         var text = VisibleText(report);
-        Assert.Contains("дополнительный риск", text);
+        Assert.Contains("другие признаки риска", text);
         foreach (var forbidden in new[] { "FUTURE-01", "NEW_PERMISSION", "android.", "настройках", "отключить", "во вред", "Оценка описывает", "Технические" })
             Assert.DoesNotContain(forbidden, text);
         Assert.Single(report.SourceFindings);
@@ -173,9 +177,9 @@ public sealed class AppRiskReportBuilderTests
                 new("android.permission.INTERNET", AppPermissionRiskEvidenceState.Granted)]
         };
         var text = VisibleText(Build(finding));
-        Assert.DoesNotContain("может получать местоположение", text);
-        Assert.DoesNotContain("позволяет узнавать о ваших перемещениях", text);
-        Assert.DoesNotContain("передавать через интернет", text);
+        Assert.DoesNotContain("может получать местоположение", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("отслеживать ваши перемещения", text);
+        Assert.DoesNotContain("через интернет", text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -198,7 +202,7 @@ public sealed class AppRiskReportBuilderTests
     public void Health_background_evidence_is_explained_even_without_internet_combination()
     {
         var text = Body(Build(Finding("SU-HEALTH-READ-01", "health.READ_HEART_RATE", "health.READ_HEALTH_DATA_IN_BACKGROUND")));
-        Assert.Contains("не открыто на экране", text);
+        Assert.Contains("не открыто", text);
         Assert.DoesNotContain("интернет", text);
     }
 

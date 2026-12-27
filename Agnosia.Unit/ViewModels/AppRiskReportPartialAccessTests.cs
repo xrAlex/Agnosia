@@ -38,7 +38,7 @@ public sealed class AppRiskReportPartialAccessTests
             ForegroundOnlyPermissions: [Heart]));
         var text = Body(Build(analysis.Findings.ToArray()));
         Assert.Contains("во время использования", text);
-        Assert.Contains("может читать часть записей о здоровье, когда приложение не открыто", text);
+        Assert.Contains("Может читать часть записей о здоровье, когда приложение не открыто", text);
         Assert.DoesNotContain("запрашивает", text);
     }
 
@@ -50,7 +50,7 @@ public sealed class AppRiskReportPartialAccessTests
             DeviceSdkVersion: 36, TargetSdkVersion: 36, GrantedPermissions: permissions,
             ForegroundOnlyPermissions: [Heart]));
         var text = Body(Build(analysis.Findings.ToArray()));
-        Assert.Contains("может читать историю записей о здоровье во время использования", text);
+        Assert.Contains("Может читать историю записей о здоровье только во время использования", text);
         Assert.DoesNotContain("запрашивает", text);
     }
 }

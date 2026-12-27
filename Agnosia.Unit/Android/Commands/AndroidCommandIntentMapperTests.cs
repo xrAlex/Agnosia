@@ -20,7 +20,8 @@ public sealed class AndroidCommandIntentMapperTests
         { nameof(AndroidCommandKind.ConfigureWorkKeyboard), "agnosia.action.CONFIGURE_WORK_KEYBOARD" },
         { nameof(AndroidCommandKind.QueryAllFilesAccess), AgnosiaActions.QueryAllFilesAccess },
         { nameof(AndroidCommandKind.QueryPackageState), "agnosia.action.QUERY_PACKAGE_STATE" },
-        { nameof(AndroidCommandKind.QueryAppPermissions), AgnosiaActions.QueryAppPermissions }
+        { nameof(AndroidCommandKind.QueryAppPermissions), AgnosiaActions.QueryAppPermissions },
+        { nameof(AndroidCommandKind.QueryAppRisk), AgnosiaActions.QueryAppRisk }
     };
 
     [Theory]

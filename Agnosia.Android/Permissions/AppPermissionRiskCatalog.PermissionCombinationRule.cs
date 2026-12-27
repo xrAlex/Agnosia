@@ -144,7 +144,10 @@ public static partial class AppPermissionRiskCatalog
             return IsMatch(context)
                    && RequiredPermissions.All(context.HasEffectivePermission)
                    && !RequiredPermissions.Any(context.IsForegroundOnly)
-                   && RequiredPermissionPrefixes.All(context.HasEffectivePermissionPrefix);
+                   && !RequiredPermissions.Any(context.IsAppOpUnavailable)
+                   && RequiredPermissionPrefixes.All(prefix => context.GetPermissionsByPrefix(prefix)
+                       .Any(permission => context.HasEffectivePermission(permission)
+                           && !context.IsAppOpUnavailable(permission) && !context.IsForegroundOnly(permission)));
         }
 
         public AppPermissionRiskScoreBreakdown GetScoreBreakdown(AnalysisContext context)

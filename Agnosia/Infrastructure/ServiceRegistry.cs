@@ -7,6 +7,7 @@ public static class ServiceRegistry
     private static IServiceProvider _services = CreateDefaultServices();
 
     public static event Action? PrimaryActivityResumed;
+    public static event Action? PackageInventoryChanged;
 
     public static event Action? WorkProfileAvailabilityChanged;
 
@@ -31,6 +32,8 @@ public static class ServiceRegistry
     }
 
     public static void NotifyWorkProfileAvailabilityChanged() => WorkProfileAvailabilityChanged?.Invoke();
+
+    public static void NotifyPackageInventoryChanged() => PackageInventoryChanged?.Invoke();
 
     public static void NotifyWorkAppFrozen(string packageName)
     {

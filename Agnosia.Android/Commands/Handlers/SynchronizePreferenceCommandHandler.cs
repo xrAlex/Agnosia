@@ -41,6 +41,8 @@ internal sealed class SynchronizePreferenceCommandHandler : IAndroidCommandHandl
             new Dictionary<string, string>());
         if (name == StorageKeys.LoggingEnabled && !value)
             AndroidAppLogArchive.Clear(context.Context);
+        if (name == StorageKeys.RiskEngineEnabled && !value)
+            AndroidAppInventoryApi.CancelPrivacyChecks();
         AndroidStartup.EnforceWorkProfilePolicies(context.Context);
         return Task.FromResult(AndroidCommandResultEnvelope.Success(
             envelope.CorrelationId, envelope.Kind, context.Transport, null,

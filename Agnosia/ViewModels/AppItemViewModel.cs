@@ -40,7 +40,7 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
     private string? _runtimePermissionsText;
     private string[]? _permissionRiskReasons;
     private AppRiskReportViewModel? _riskReport;
-    private readonly SemaphoreSlim _riskRefreshLock = new(1, 1);
+    private CancellationTokenSource? _riskRefresh;
 
     [ObservableProperty]
     public partial bool IsRiskRefreshing { get; set; }
@@ -53,6 +53,9 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial bool IsRiskReportExpanded { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsAdditionalRiskInfoExpanded { get; set; }
 
     public AppItemViewModel(DashboardWorkspaceViewModel owner, AppSnapshot snapshot)
     {
@@ -67,23 +70,37 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
 
     internal async Task RefreshRiskAsync()
     {
-        if (Snapshot.IsSystem) return;
-        await _riskRefreshLock.WaitAsync();
+        if (_disposed || !ShowRiskSection) return;
+        CancelRiskRefresh();
+        using var refresh = new CancellationTokenSource();
+        _riskRefresh = refresh;
         try
         {
             IsRiskRefreshing = true;
             RiskRefreshFailed = false;
-            await _owner.RefreshAppRiskAsync(this);
+            await _owner.RefreshAppRiskAsync(this, refresh.Token);
         }
+        catch (OperationCanceledException) when (refresh.IsCancellationRequested) { }
         catch (Exception)
         {
-            RiskRefreshFailed = true;
+            if (ReferenceEquals(_riskRefresh, refresh)) RiskRefreshFailed = true;
         }
         finally
         {
-            IsRiskRefreshing = false;
-            _riskRefreshLock.Release();
+            if (ReferenceEquals(_riskRefresh, refresh))
+            {
+                _riskRefresh = null;
+                IsRiskRefreshing = false;
+            }
         }
+    }
+
+    internal void CancelRiskRefresh()
+    {
+        var previous = _riskRefresh;
+        _riskRefresh = null;
+        previous?.Cancel();
+        IsRiskRefreshing = false;
     }
 
     partial void OnIsPermissionDetailsExpandedChanged(bool value)
@@ -109,17 +126,36 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
         _owner.IsLockdownModuleEnabled ? Snapshot : Snapshot with { IsInternetBlocked = false },
         _owner.IsRiskEngineModuleEnabled, IsRiskRefreshing, RiskRefreshFailed);
 
-    partial void OnIsRiskRefreshingChanged(bool value) => InvalidateRiskReport();
+    public IReadOnlyList<AppRiskReportSectionViewModel> ExpandedRiskSections =>
+        IsRiskReportExpanded && ShowRiskSection ? RiskReport.Sections : [];
 
-    partial void OnRiskRefreshFailedChanged(bool value) => InvalidateRiskReport();
+    public IReadOnlyList<string> ExpandedAdditionalChecks =>
+        IsRiskReportExpanded && IsAdditionalRiskInfoExpanded && ShowRiskSection ? RiskReport.AdditionalChecks : [];
 
-    private void InvalidateRiskReport()
+    partial void OnIsAdditionalRiskInfoExpandedChanged(bool value) =>
+        OnPropertyChanged(nameof(ExpandedAdditionalChecks));
+
+    partial void OnIsRiskReportExpandedChanged(bool value)
+    {
+        if (!value) IsAdditionalRiskInfoExpanded = false;
+        OnPropertyChanged(nameof(ExpandedRiskSections));
+        if (IsAdditionalRiskInfoExpanded) OnPropertyChanged(nameof(ExpandedAdditionalChecks));
+    }
+
+    partial void OnIsRiskRefreshingChanged(bool value) => InvalidateRiskReport(sectionsChanged: false);
+
+    partial void OnRiskRefreshFailedChanged(bool value) => InvalidateRiskReport(sectionsChanged: false);
+
+    private void InvalidateRiskReport(bool sectionsChanged = true)
     {
         _riskReport = null;
         OnPropertyChanged(nameof(RiskReport));
+        if (sectionsChanged && IsRiskReportExpanded) OnPropertyChanged(nameof(ExpandedRiskSections));
+        if (sectionsChanged && IsAdditionalRiskInfoExpanded) OnPropertyChanged(nameof(ExpandedAdditionalChecks));
     }
 
-    public bool ShowRiskSection => !Snapshot.IsSystem && _owner.IsRiskEngineModuleEnabled;
+    public bool ShowRiskSection => !Snapshot.IsSystem && (Snapshot.IsInstalled || Snapshot.IsHidden) &&
+                                   _owner.IsRiskEngineModuleEnabled;
 
     public IReadOnlyList<string> RiskyPermissions => Snapshot.RiskyPermissions ?? EmptyRiskyPermissions;
 
@@ -171,10 +207,7 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
 
     public bool ShowPermissionRiskIndicator => AppItemPresentation.ShouldShowPermissionRiskIndicator(Snapshot);
 
-    public string PermissionRiskTooltip =>
-        Snapshot.PermissionRiskAvailable
-            ? AppItemPresentation.GetPermissionRiskTooltip(PermissionRiskLevel, PermissionRiskSummaryText)
-            : PermissionRiskSummaryText;
+    public string PermissionRiskTooltip => PermissionRiskSummaryText;
 
     public string Monogram => AppItemPresentation.GetMonogram(Snapshot.Label);
 
@@ -334,6 +367,7 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
         if (_disposed) return;
 
         _disposed = true;
+        CancelRiskRefresh();
         _iconLoadCancellation?.Cancel();
         _iconLoadCancellation = null;
         _iconRetryCancellation?.Cancel();
@@ -355,12 +389,14 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
             snapshot = snapshot.WithPermissionRiskFrom(previous);
         Snapshot = snapshot;
 
-        if (!ReferenceEquals(previous.PermissionRiskFindings, snapshot.PermissionRiskFindings)
+        if (!ReferenceEquals(previous.PrivacyReport, snapshot.PrivacyReport)
+            || !ReferenceEquals(previous.PermissionRiskFindings, snapshot.PermissionRiskFindings)
             || previous.PermissionRiskEvaluatedAtUtc != snapshot.PermissionRiskEvaluatedAtUtc
             || previous.PermissionRiskLevel != snapshot.PermissionRiskLevel
             || previous.PermissionRiskAvailable != snapshot.PermissionRiskAvailable
             || !StringListsEqual(previous.PermissionRiskUnavailableChecks, snapshot.PermissionRiskUnavailableChecks)
-            || previous.IsSystem != snapshot.IsSystem)
+            || previous.IsSystem != snapshot.IsSystem || previous.IsInstalled != snapshot.IsInstalled
+            || previous.IsHidden != snapshot.IsHidden)
         {
             InvalidateRiskReport();
             OnPropertyChanged(nameof(ShowRiskSection));
@@ -510,6 +546,7 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
 
     internal void NotifyRiskEngineModuleStateChanged()
     {
+        if (!ShowRiskSection) CancelRiskRefresh();
         OnPropertyChanged(nameof(ShowRiskSection));
         InvalidateRiskReport();
     }

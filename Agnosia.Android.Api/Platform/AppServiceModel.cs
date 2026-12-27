@@ -50,6 +50,7 @@ public sealed class AppServiceModel
     public AppPermissionRiskFinding[] PermissionRiskFindings { get; init; } = [];
 
     public string[] PermissionRiskUnavailableChecks { get; init; } = [];
+    public AppPrivacyReport? PrivacyReport { get; init; }
 
     public DateTimeOffset? PermissionRiskEvaluatedAtUtc { get; init; }
 }

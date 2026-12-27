@@ -41,6 +41,7 @@ namespace Agnosia.Android.Activities;
     AgnosiaActions.QueryAllFilesAccess,
     AgnosiaActions.QueryPackageState,
     AgnosiaActions.QueryAppPermissions,
+    AgnosiaActions.QueryAppRisk,
     AgnosiaActions.RequestAllFilesAccess,
     AgnosiaActions.InstallPackage,
     AgnosiaActions.UninstallPackage,

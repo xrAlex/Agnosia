@@ -11,16 +11,6 @@ internal static class AppItemPresentation
             && snapshot.PermissionRiskLevel != AppPermissionRiskLevel.Safe;
     }
 
-    public static string GetPermissionRiskTooltip(AppPermissionRiskLevel riskLevel, string summaryText)
-    {
-        return riskLevel switch
-        {
-            AppPermissionRiskLevel.Critical => summaryText,
-            AppPermissionRiskLevel.Dangerous => summaryText,
-            _ => "Разрешения: OK"
-        };
-    }
-
     public static string GetMonogram(string label)
     {
         return string.IsNullOrWhiteSpace(label)

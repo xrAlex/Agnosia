@@ -8,6 +8,7 @@ public sealed class ProviderRoutingTests
 {
     [Theory]
     [InlineData(AndroidCommandKind.QueryApps, true)]
+    [InlineData(AndroidCommandKind.QueryAppRisk, true)]
     [InlineData(AndroidCommandKind.QueryPermissions, true)]
     [InlineData(AndroidCommandKind.FreezePackage, true)]
     [InlineData(AndroidCommandKind.UnfreezePackage, true)]

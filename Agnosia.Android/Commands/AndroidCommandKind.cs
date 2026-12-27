@@ -36,5 +36,6 @@ internal enum AndroidCommandKind
     ClearLogs,
     ConnectCommandProvider,
     QueryAppPermissions,
-    ConfigureWorkKeyboard
+    ConfigureWorkKeyboard,
+    QueryAppRisk
 }

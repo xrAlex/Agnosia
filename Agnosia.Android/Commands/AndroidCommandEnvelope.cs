@@ -7,4 +7,7 @@ internal sealed record AndroidCommandEnvelope(
     AndroidCommandInteractivity Interactivity,
     AndroidCommandPriority Priority,
     TimeSpan Timeout,
-    string? PayloadJson);
+    string? PayloadJson)
+{
+    public bool ProviderOnly { get; init; }
+}

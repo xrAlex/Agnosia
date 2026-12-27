@@ -143,15 +143,18 @@
                             IsVisible="{Binding IsRiskSummaryVisible}">
                         <StackPanel Spacing="6">
                             <TextBlock Classes="metric-label"
-                                       Text="Опасные приложения" />
+                                       Text="Приложения с риском" />
                             <TextBlock Classes="metric-value"
                                        IsVisible="{Binding HasCurrentOverviewInventory}"
-                                       Text="{Binding CriticalRiskAppsCount}" />
+                                       Text="{Binding RiskyAppsCount}" />
                             <TextBlock Classes="metric-value"
                                        IsVisible="{Binding !HasCurrentOverviewInventory}"
                                        Text="—" />
                             <TextBlock Classes="metric-support"
                                        Text="{Binding RiskSummarySupportText}" />
+                            <TextBlock Classes="metric-support" TextWrapping="Wrap"
+                                       IsVisible="{Binding HasCurrentOverviewInventory}"
+                                       Text="{Binding RiskCodeCoverageText}" />
                         </StackPanel>
                     </Border>
 

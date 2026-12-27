@@ -114,6 +114,8 @@ public static class AndroidVpnAutomationApi
         })
     ];
 
+    internal static IEnumerable<string> ClientPackageNames => VpnClients.SelectMany(client => client.PackageNames);
+
     public static Task<OperationResult> EnableConfiguredVpnAfterWorkFreezeAsync(Context context, string trigger)
     {
         return RestoreConfiguredVpnAsync(context, trigger, requireEnableAfterFreeze: true);

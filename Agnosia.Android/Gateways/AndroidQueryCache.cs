@@ -146,7 +146,20 @@ internal sealed class AndroidQueryCache(TimeProvider clock)
         bool ShowAll,
         bool RiskEngineEnabled,
         IReadOnlyList<AppServiceModel> Apps,
-        string[] InteractionPackages);
+        string[] InteractionPackages)
+    {
+        private int _fallbackStarted;
+
+        public IEnumerable<string> TakePendingRiskChecks()
+        {
+            if (!RiskEngineEnabled || Interlocked.Exchange(ref _fallbackStarted, 1) != 0) yield break;
+            foreach (var app in Apps)
+                if (!app.IsSystem && (app.IsInstalled || app.IsHidden) &&
+                    app.PrivacyReport is { CheckingInProfile: false } report &&
+                    report.NeedsCodeCheck)
+                    yield return app.PackageName;
+        }
+    }
 
     private sealed record CachedBooleanQuery(bool Value, DateTimeOffset CachedAt);
 

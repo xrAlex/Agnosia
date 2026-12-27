@@ -1,0 +1,43 @@
+namespace Agnosia.Android.Permissions.Apk;
+
+[Flags]
+internal enum DexSignals : long
+{
+    None = 0,
+    PackageList = 1,
+    PackageLookup = 2,
+    VpnLookup = 4,
+    VpnTransport = 8,
+    DynamicCode = 16,
+    RemoteCode = 32,
+    Analytics = 64,
+    AdvertisingId = 128,
+    WebBridge = 256,
+    Partial = 512,
+    UsageHistory = 1024,
+    DeviceId = 2048,
+    Protected = 4096,
+    VpnServiceLookup = 8192,
+    UnresolvedDynamicCall = 16384,
+    IncompleteDex = 32768,
+    UnsupportedDex = 65536,
+    ClipboardRead = 1L << 17,
+    KeyboardLookup = 1L << 18,
+    AccessibilityLookup = 1L << 19,
+    DeveloperSettings = 1L << 20,
+    ProxyLookup = 1L << 21,
+    WifiIdentity = 1L << 22,
+    DeviceCharacteristics = 1L << 23,
+    AndroidId = 1L << 24,
+    Firebase = 1L << 25,
+    AppsFlyer = 1L << 26,
+    Adjust = 1L << 27,
+    AppMetrica = 1L << 28,
+    MyTracker = 1L << 29,
+    Amplitude = 1L << 30,
+    Mixpanel = 1L << 31,
+    InventoryWithIdentifier = 1L << 32,
+    KnownPackageLookup = 1L << 33,
+    NetworkChecks = 1L << 34,
+    DeviceProfile = 1L << 35
+}

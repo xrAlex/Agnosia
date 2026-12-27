@@ -24,7 +24,7 @@ public sealed class AppItemViewModelTests
         Assert.True(app.IsHidden);
     }
     [Fact]
-    public void Incomplete_checks_remain_internal_without_claiming_safety()
+    public void Incomplete_checks_invalidate_report_and_show_partial_status()
     {
         var snapshot = TestSnapshots.App(ProfileKind.Personal);
         var app = CreateApp(snapshot);
@@ -32,9 +32,10 @@ public sealed class AppItemViewModelTests
         app.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
         app.ApplySnapshot(snapshot with { PermissionRiskUnavailableChecks = ["android.permission.SYSTEM_ALERT_WINDOW"] });
         Assert.NotEmpty(app.Snapshot.PermissionRiskUnavailableChecks!);
-        Assert.Empty(app.RiskReport.StatusText);
+        Assert.Contains("Не удалось проверить некоторые разрешения", app.RiskReport.StatusText);
+        Assert.DoesNotContain("android.permission", app.RiskReport.StatusText);
         Assert.Contains(nameof(app.RiskReport), changes);
-        Assert.Equal("Проверка не выявила опасных возможностей.", app.RiskReport.Summary);
+        Assert.Empty(app.RiskReport.Summary);
     }
     [Fact]
     public void Low_score_findings_remain_visible_in_details()
@@ -140,9 +141,9 @@ public sealed class AppItemViewModelTests
         Assert.False(app.ShowPermissionRiskIndicator);
         Assert.False(app.HasRiskyPermissions);
         Assert.Empty(app.RiskReport.Sections);
-        Assert.Equal("Проверка не выявила опасных возможностей.", app.RiskReport.Summary);
+        Assert.Equal("Признаков повышенного риска не найдено.", app.RiskReport.Summary);
         Assert.Empty(app.RiskyPermissionsText);
-        Assert.Equal("Разрешения: OK", app.PermissionRiskTooltip);
+        Assert.Equal("Признаков повышенного риска не найдено", app.PermissionRiskTooltip);
         Assert.Equal("Open", app.LaunchLabel);
         Assert.Equal("CopyToWork", app.CloneLabel);
         Assert.Equal("AllowInteraction", app.InteractionLabel);
@@ -308,8 +309,8 @@ public sealed class AppItemViewModelTests
         Assert.True(app.IsPermissionRiskCritical);
         Assert.True(app.HasRiskyPermissions);
         Assert.Equal("CAMERA, RECORD_AUDIO", app.RiskyPermissionsText);
-        Assert.Equal("Имеет опасные разрешения", app.PermissionRiskTooltip);
-        Assert.Equal("Имеет опасные разрешения", app.PermissionRiskSummaryText);
+        Assert.Equal("Критический риск", app.PermissionRiskTooltip);
+        Assert.Equal("Критический риск", app.PermissionRiskSummaryText);
         Assert.Contains("может использовать камеру", app.PermissionRiskReasons);
         Assert.Contains("может использовать микрофон", app.PermissionRiskReasons);
     }
@@ -338,6 +339,17 @@ public sealed class AppItemViewModelTests
 
         Assert.False(app.IsPermissionRiskSafe);
         Assert.False(app.ShowPermissionRiskIndicator);
+    }
+
+    [Fact]
+    public void Risk_reasons_do_not_infer_camera_or_internet_access_from_other_signals()
+    {
+        var app = CreateApp(TestSnapshots.App(ProfileKind.Personal,
+            permissionRiskLevel: AppPermissionRiskLevel.Dangerous,
+            riskyPermissions: ["android.permission.FOREGROUND_SERVICE_CAMERA", "android.permission.BLUETOOTH_CONNECT"],
+            permissionRiskScoreBreakdown: new AppPermissionRiskScoreBreakdown(0, 0, 1, 0, 0, 0, 0)));
+        Assert.Equal(["запрашивает разрешение продолжать съёмку в фоне",
+            "может обмениваться данными с подключёнными устройствами Bluetooth"], app.PermissionRiskReasons);
     }
 
     [Fact]
@@ -374,8 +386,9 @@ public sealed class AppItemViewModelTests
                 "android.permission.READ_SMS"
             ]));
 
-        Assert.Equal("Повышенный риск по разрешениям", app.PermissionRiskSummaryText);
-        Assert.Contains("может читать или отправлять SMS", app.PermissionRiskReasons);
+        Assert.Equal("Повышенный риск", app.PermissionRiskSummaryText);
+        Assert.Contains("может читать сохранённые SMS", app.PermissionRiskReasons);
+        Assert.DoesNotContain(app.PermissionRiskReasons, reason => reason.Contains("отправлять SMS"));
         Assert.Contains("имеет доступ в интернет", app.PermissionRiskReasons);
         Assert.True(app.HasPermissionDetails);
         Assert.True(app.HasManifestPermissions);

@@ -86,6 +86,7 @@ public sealed record AppPermissionRiskAnalysis
     public IReadOnlyList<AppPermissionRiskFinding> Findings { get; init; } = [];
 
     public IReadOnlyList<string> UnavailableChecks { get; init; } = [];
+    public AppPrivacyReport? PrivacyReport { get; init; }
 
     public AppPermissionRiskLevel Level { get; init; }
 

@@ -19,6 +19,8 @@ public sealed record AppRiskReportViewModel(
     public bool HasCheckedAt => CheckedAtText.Length > 0;
     public bool HasDetailsHeader => HasLevel || HasCheckedAt;
     public bool HasSummary => Summary.Length > 0;
+    public IReadOnlyList<string> AdditionalChecks { get; init; } = [];
+    public bool HasAdditionalChecks => AdditionalChecks.Count > 0;
     public bool HasStatus => StatusText.Length > 0;
     public bool HasProtection => ProtectionText.Length > 0;
 

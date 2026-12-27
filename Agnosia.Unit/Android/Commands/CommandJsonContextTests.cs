@@ -36,6 +36,7 @@ public sealed class CommandJsonContextTests
         Check(new PackageStateQuery("com.example"), context.PackageStateQuery);
         Check(new PackageStateResult("com.example", true, false), context.PackageStateResult);
         Check(new AppPermissionsRequest("com.example"), context.AppPermissionsRequest);
+        Check(new AppRiskRequest("com.example", true), context.AppRiskRequest);
         AppPermissionSnapshot[] permissions =
         [
             new("permission", "label", null, AppPermissionKind.Runtime,

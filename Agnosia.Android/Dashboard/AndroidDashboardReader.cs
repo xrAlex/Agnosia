@@ -460,7 +460,8 @@ internal sealed class AndroidDashboardReader(AndroidActivityCommandGateway comma
                 app.IsIsolationEnabled,
                 app.PermissionRiskFindings,
                 app.PermissionRiskEvaluatedAtUtc,
-                app.PermissionRiskUnavailableChecks);
+                app.PermissionRiskUnavailableChecks,
+                app.PrivacyReport);
         }
 
         return mappedApps;

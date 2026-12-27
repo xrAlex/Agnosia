@@ -87,6 +87,7 @@ public partial class MainActivity : AvaloniaMainActivity, IAndroidActivityHost
         Current = this;
         // Keep availability notifications active when the user changes transport without restarting.
         _commandProfileReceiver = CommandProfileAvailabilityReceiver.Register(this, OnProfileAvailabilityChanged);
+        RegisterPackageChanges();
     }
 
     private void StartBackgroundInitialization()
@@ -208,6 +209,7 @@ public partial class MainActivity : AvaloniaMainActivity, IAndroidActivityHost
 
     protected override void OnDestroy()
     {
+        UnregisterPackageChanges();
         if (_commandProfileReceiver is not null)
         {
             UnregisterReceiver(_commandProfileReceiver);

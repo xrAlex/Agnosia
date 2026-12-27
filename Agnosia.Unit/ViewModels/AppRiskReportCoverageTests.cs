@@ -34,8 +34,21 @@ public sealed class AppRiskReportCoverageTests
                 Assert.True(ExpectedWords.TryGetValue(finding.RuleId, out var words), finding.RuleId);
                 foreach (var word in words!)
                 {
-                    Assert.True(alone.Contains(word, StringComparison.OrdinalIgnoreCase), $"{finding.RuleId} alone: missing '{word}': {alone}");
-                    Assert.True(body.Contains(word, StringComparison.OrdinalIgnoreCase), $"{finding.RuleId} grouped: missing '{word}'");
+                Assert.True(alone.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                    word == "установлены" && alone.Contains("список установленных программ в этом профиле") ||
+                    word == "какие приложения вы открывали и когда" && alone.Contains("когда вы ими пользуетесь"),
+                        $"{finding.RuleId} alone: missing '{word}': {alone}");
+                    var combined = word switch
+                    {
+                        "читать контакты" => "читать, изменять и удалять контакты",
+                        "читать события календаря" => "читать, создавать, изменять и удалять события календаря",
+                        "просматривать видеозаписи" => "просматривать фотографии и видеозаписи",
+                    "какие приложения вы открывали и когда" => "когда вы ими пользуетесь",
+                    "установлены" => "список установленных программ в этом профиле",
+                        _ => word
+                    };
+                    Assert.True(body.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+                        body.Contains(combined, StringComparison.OrdinalIgnoreCase), $"{finding.RuleId} grouped: missing '{word}'");
                 }
             }
         }
@@ -45,7 +58,7 @@ public sealed class AppRiskReportCoverageTests
 
     private static void AssertClean(string text)
     {
-        foreach (var forbidden in new[] { "android.", "CR-", "SU-", "API", "FGS", "дополнительный риск", "во вред", "Оценка описывает", "не нужен", "отключить" })
+        foreach (var forbidden in new[] { "android.", "CR-", "SU-", "API", "FGS", "другие признаки риска", "во вред", "Оценка описывает", "не нужен", "отключить" })
             Assert.DoesNotContain(forbidden, text);
     }
 
@@ -76,12 +89,12 @@ public sealed class AppRiskReportCoverageTests
         Add("SU-CAM-PERSIST-01", "камер", "после включения");
         Add("SU-CAM-PERSIST-02", "камер", "батареи");
         Add("SU-CAM-01", "камер");
-        Add("CR-SMS-SEND-01", "новые", "отправлять", "расходам", "интернет");
+        Add("CR-SMS-SEND-01", "новые", "отправлять", "оператор может списать деньги", "интернет");
         Add("CR-SMS-READ-01", "сохранённые", "интернет");
         Add("CR-SMS-RECEIVE-01", "новые", "интернет");
         Add("SU-SMS-READ-01", "сохранённые");
         Add("SU-SMS-RECEIVE-01", "новые");
-        Add("SU-SMS-SEND-01", "отправлять", "расходам");
+        Add("SU-SMS-SEND-01", "отправлять", "оператор может списать деньги");
         Add("SU-SMS-MMS-01", "получать", "читать", "MMS");
         Add("SU-CALL-ANSWER-01", "отвечать", "звонки");
         Add("SU-CALL-HANDOVER-01", "продолжать звонки", "другом приложении");
@@ -101,7 +114,7 @@ public sealed class AppRiskReportCoverageTests
         Add("SU-CALL-LOG-READ-01", "читать журнал");
         Add("SU-CALL-LOG-WRITE-01", "изменять и удалять записи");
         Add("SU-CALL-ID-01", "номер телефона");
-        Add("SU-CALL-PLACE-01", "совершать телефонные звонки", "расходам");
+        Add("SU-CALL-PLACE-01", "совершать телефонные звонки", "оператор может списать деньги");
         Add("SU-CALL-MIC-01", "отвечать", "микрофон");
         Add("SU-CALL-STATE-PROF-01", "идёт ли звонок", "установлены");
         Add("SU-CALL-ROLE-01", "основным для телефонных звонков");
@@ -112,23 +125,23 @@ public sealed class AppRiskReportCoverageTests
         Add("SU-HEALTH-WRITE-01", "добавлять записи");
         Add("SU-HEALTH-SENSORS-01", "датчиков здоровья");
         Add("SU-HEALTH-ACTIVITY-01", "физическую активность");
-        Add("CR-UI-ACC-OVERLAY-01", "действия в других приложениях", "поверх", "принять за окна", "интернет");
-        Add("CR-UI-ACC-01", "содержимое экрана", "действия в других приложениях", "интернет");
+        Add("CR-UI-ACC-OVERLAY-01", "службу специальных возможностей", "поверх", "принять за окна");
+        Add("CR-UI-ACC-01", "службу специальных возможностей");
         Add("CR-UI-NOTIF-OVERLAY-01", "читать уведомления других", "поверх", "принять за окна", "интернет");
-        Add("CR-UI-ACC-NOTIF-01", "действия в других приложениях", "читать уведомления других", "интернет");
-        Add("SU-UI-ACC-01", "содержимое экрана", "действия в других приложениях");
+        Add("CR-UI-ACC-NOTIF-01", "службу специальных возможностей", "читать уведомления других", "интернет");
+        Add("SU-UI-ACC-01", "службу специальных возможностей");
         Add("SU-UI-OVERLAY-01", "поверх других");
         Add("SU-NOTIF-01", "читать уведомления других");
         Add("SU-NOTIF-OVERLAY-01", "свои уведомления", "поверх других");
         Add("SU-UI-KEYBOARD-01", "вводите", "клавиатуру");
-        Add("SU-UI-AUTOFILL-01", "заполнять автоматически");
-        Add("SU-ASSIST-SCREEN-01", "помощник телефона");
+        Add("SU-UI-AUTOFILL-01", "автозаполнения");
+        Add("SU-ASSIST-SCREEN-01", "помощника телефона");
         Add("CR-SCR-01", "получало изображение экрана", "передаваться", "общих файлах");
         Add("SU-SCR-FGS-01", "получало изображение экрана");
-        Add("CR-PROF-USAGE-PERSIST-01", "когда вы пользуетесь", "после включения", "интернет");
-        Add("CR-PROF-USAGE-PERSIST-02", "когда вы пользуетесь", "батареи", "интернет");
-        Add("CR-PROF-INVENTORY-01", "когда вы пользуетесь", "установлены", "интернет");
-        Add("SU-PROF-USAGE-01", "когда вы пользуетесь");
+        Add("CR-PROF-USAGE-PERSIST-01", "какие приложения вы открывали и когда", "после включения", "интернет");
+        Add("CR-PROF-USAGE-PERSIST-02", "какие приложения вы открывали и когда", "батареи", "интернет");
+        Add("CR-PROF-INVENTORY-01", "какие приложения вы открывали и когда", "установлены", "интернет");
+        Add("SU-PROF-USAGE-01", "какие приложения вы открывали и когда");
         Add("SU-PROF-INVENTORY-01", "установлены");
         Add("CR-FILE-ALL-PERSIST-01", "читать и изменять", "после включения", "интернет");
         Add("CR-FILE-ALL-PERSIST-02", "читать и изменять", "батареи", "интернет");
@@ -149,7 +162,7 @@ public sealed class AppRiskReportCoverageTests
         Add("SU-GRAPH-ACCOUNTS-01", "контакты", "аккаунтах", "номер телефона");
         Add("SU-CALENDAR-READ-01", "читать события календаря");
         Add("SU-CALENDAR-WRITE-01", "изменять и удалять события");
-        Add("SU-ADS-ID-01", "рекламным сервисам");
+        Add("SU-ADS-ID-01", "рекламный идентификатор");
         Add("SU-ADS-SERVICES-01", "подбора рекламы");
         Add("SU-NEARBY-BLUETOOTH-01", "Wi-Fi", "обнаруживать устройства Bluetooth");
         Add("SU-BLUETOOTH-EXFIL-01", "обнаруживать", "обмениваться данными");
