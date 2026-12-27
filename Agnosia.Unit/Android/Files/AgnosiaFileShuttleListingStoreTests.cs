@@ -1,10 +1,33 @@
 using Agnosia.Android.Files;
+using Agnosia.Unit.TestSupport;
 using Xunit;
 
 namespace Agnosia.Unit.Android.Files;
 
 public sealed class AgnosiaFileShuttleListingStoreTests
 {
+    [Fact]
+    public void Paging_RefreshesOnlyTheReadSnapshotAndReclaimsExpiredSlots()
+    {
+        var clock = new ManualClock();
+        var store = new AgnosiaFileShuttleListingStore(clock);
+        var documents = new[] { Document("a"), Document("b"), Document("c") };
+        var pages = Enumerable.Range(0, 4)
+            .Select(_ => store.ReadPage("folder", null, 0, 1, 4096, () => documents))
+            .ToArray();
+
+        clock.Advance(TimeSpan.FromMinutes(1));
+        store.ReadPage("folder", pages[0].PageToken, 1, 1, 4096, () => documents);
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        foreach (var expired in pages.Skip(1))
+            Assert.Throws<InvalidOperationException>(() =>
+                store.ReadPage("folder", expired.PageToken, 1, 1, 4096, () => documents));
+        var last = store.ReadPage("folder", pages[0].PageToken, 2, 1, 4096, () => documents);
+        Assert.False(last.HasMore);
+        Assert.True(store.ReadPage("folder", null, 0, 1, 4096, () => documents).HasMore);
+    }
+
     [Fact]
     public void Paging_UsesOriginalSnapshotWhenDirectoryChanges()
     {

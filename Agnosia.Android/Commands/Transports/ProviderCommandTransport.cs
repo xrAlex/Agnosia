@@ -20,7 +20,7 @@ internal sealed class ProviderCommandTransport(CommandAccessCoordinator accessCo
             return await ReadLogsAsync(envelope, access.Access!, cancellationToken).ConfigureAwait(false);
         if (envelope.Kind == AndroidCommandKind.QueryAppIcons)
         {
-            var query = JsonSerializer.Deserialize<QueryAppIconsRequest>(envelope.PayloadJson ?? "null");
+            var query = JsonSerializer.Deserialize(envelope.PayloadJson ?? "null", CommandJsonContext.Default.QueryAppIconsRequest);
             var names = query?.PackageNames?.Distinct(StringComparer.Ordinal).ToArray() ?? [];
             var icons = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
             foreach (var chunk in names.Chunk(ProviderCommandProtocol.MaxIcons))
@@ -29,7 +29,8 @@ internal sealed class ProviderCommandTransport(CommandAccessCoordinator accessCo
                 if (result is not null) return result;
             }
             return AndroidCommandResultEnvelope.Success(envelope.CorrelationId, envelope.Kind, Kind,
-                JsonSerializer.Serialize(new QueryAppIconsResponse(icons)), "Icons loaded.", stopwatch.Elapsed, "provider; batched");
+                JsonSerializer.Serialize(new QueryAppIconsResponse(icons), CommandJsonContext.Default.QueryAppIconsResponse),
+                "Icons loaded.", stopwatch.Elapsed, "provider; batched");
         }
         return await SendAsync(envelope, access.Access!, cancellationToken).ConfigureAwait(false);
     }
@@ -42,17 +43,28 @@ internal sealed class ProviderCommandTransport(CommandAccessCoordinator accessCo
         var offset = 0;
         for (var index = 0; index < 100; index++)
         {
-            var request = envelope with { CorrelationId = Guid.NewGuid(),
-                PayloadJson = JsonSerializer.Serialize(new ProviderLogPageRequest(pageToken, offset)) };
+            var request = envelope with
+            {
+                CorrelationId = Guid.NewGuid(),
+                PayloadJson = JsonSerializer.Serialize(new ProviderLogPageRequest(pageToken, offset),
+                    CommandJsonContext.Default.ProviderLogPageRequest)
+            };
             var result = await SendAsync(request, access, token).ConfigureAwait(false);
             if (!result.Succeeded) return result with { CorrelationId = envelope.CorrelationId };
-            var page = JsonSerializer.Deserialize<ProviderLogPageResponse>(result.PayloadJson ?? "null");
+            var page = JsonSerializer.Deserialize(result.PayloadJson ?? "null", CommandJsonContext.Default.ProviderLogPageResponse);
             if (page is null || (page.HasMore && page.NextOffset <= offset))
                 return Failure(envelope, "invalid_response", Stopwatch.StartNew());
             logs.AddRange(JsonSerializer.Deserialize(page.LogsJson, AndroidApiJsonContext.Default.ListAppLogEntry) ?? []);
             if (!page.HasMore)
-                return result with { CorrelationId = envelope.CorrelationId, PayloadJson = JsonSerializer.Serialize(
-                    new ProviderLogPageResponse(JsonSerializer.Serialize(logs, AndroidApiJsonContext.Default.ListAppLogEntry), page.NextOffset, false)) };
+            {
+                var logsJson = JsonSerializer.Serialize(logs, AndroidApiJsonContext.Default.ListAppLogEntry);
+                return result with
+                {
+                    CorrelationId = envelope.CorrelationId,
+                    PayloadJson = JsonSerializer.Serialize(new ProviderLogPageResponse(logsJson, page.NextOffset, false),
+                        CommandJsonContext.Default.ProviderLogPageResponse)
+                };
+            }
             offset = page.NextOffset;
         }
         return Failure(envelope, "payload_too_large", Stopwatch.StartNew());
@@ -61,7 +73,11 @@ internal sealed class ProviderCommandTransport(CommandAccessCoordinator accessCo
     private async Task<AndroidCommandResultEnvelope?> ReadIconsAsync(AndroidCommandEnvelope envelope, CommandProviderAccess access,
         string[] packages, Dictionary<string, byte[]?> icons, CancellationToken token)
     {
-        var part = envelope with { CorrelationId = Guid.NewGuid(), PayloadJson = JsonSerializer.Serialize(new QueryAppIconsRequest(packages)) };
+        var part = envelope with
+        {
+            CorrelationId = Guid.NewGuid(),
+            PayloadJson = JsonSerializer.Serialize(new QueryAppIconsRequest(packages), CommandJsonContext.Default.QueryAppIconsRequest)
+        };
         var result = await SendAsync(part, access, token).ConfigureAwait(false);
         if (result.ErrorCode == "payload_too_large" && packages.Length > 1)
         {
@@ -70,7 +86,7 @@ internal sealed class ProviderCommandTransport(CommandAccessCoordinator accessCo
                    ?? await ReadIconsAsync(envelope, access, packages[middle..], icons, token).ConfigureAwait(false);
         }
         if (!result.Succeeded) return result with { CorrelationId = envelope.CorrelationId };
-        var response = JsonSerializer.Deserialize<QueryAppIconsResponse>(result.PayloadJson ?? "null");
+        var response = JsonSerializer.Deserialize(result.PayloadJson ?? "null", CommandJsonContext.Default.QueryAppIconsResponse);
         if (response?.Icons is not null)
             foreach (var (package, bytes) in response.Icons) icons[package] = bytes;
         return null;

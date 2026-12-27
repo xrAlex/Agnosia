@@ -64,7 +64,7 @@ internal static class AndroidProfileAppsPager
                 AndroidCommandInteractivity.NonInteractive,
                 AndroidCommandPriority.Refresh,
                 TimeSpan.FromSeconds(30),
-                JsonSerializer.Serialize(request));
+                JsonSerializer.Serialize(request, CommandJsonContext.Default.QueryAppsRequest));
             var result = await ServiceRegistry.GetRequiredService<AndroidCommandCenter>()
                 .ExecuteAsync(envelope, cancellationToken)
                 .ConfigureAwait(false);
@@ -74,12 +74,12 @@ internal static class AndroidProfileAppsPager
                 return new QueryAttempt(null, pageIndex == 0 ? result.ErrorCode : null);
             }
 
-            var response = DeserializePayload<QueryAppsResponse>(result.PayloadJson, $"work apps page {pageIndex}");
+            var response = AndroidProfileCommandJson.Deserialize(
+                result.PayloadJson, CommandJsonContext.Default.QueryAppsResponse, $"work apps page {pageIndex}");
             if (response is null) return new QueryAttempt(null, null);
 
-            var pageApps = AndroidProfileCommandJson.DeserializeAppServiceModelsResult(
-                response.AppsJson,
-                $"work apps page {pageIndex}");
+            var pageApps = AndroidProfileCommandJson.Deserialize(
+                response.AppsJson, AndroidApiJsonContext.Default.ListAppServiceModel, $"work apps page {pageIndex}");
             if (pageApps is null) return new QueryAttempt(null, null);
             apps.AddRange(pageApps);
 
@@ -113,19 +113,4 @@ internal static class AndroidProfileAppsPager
     }
 
     private sealed record QueryAttempt(ProfileAppsQueryResult? Apps, string? ErrorCode);
-
-    private static T? DeserializePayload<T>(string? payloadJson, string description)
-    {
-        if (string.IsNullOrWhiteSpace(payloadJson)) return default;
-
-        try
-        {
-            return JsonSerializer.Deserialize<T>(payloadJson);
-        }
-        catch (JsonException exception)
-        {
-            Log.Warn(LogTag, $"Failed to deserialize {description}: {exception.Message}");
-            return default;
-        }
-    }
 }

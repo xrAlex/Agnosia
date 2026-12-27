@@ -80,13 +80,16 @@ public sealed class CommandProvider : ContentProvider
             var payload = request.PayloadJson;
             if (kind == AndroidCommandKind.QueryApps)
             {
-                var query = JsonSerializer.Deserialize<QueryAppsRequest>(payload ?? "null") ?? QueryAppsRequest.Empty;
-                payload = JsonSerializer.Serialize(query with { Limit = Math.Clamp(query.Limit <= 0 ? 100 : query.Limit, 1, 100),
+                var query = JsonSerializer.Deserialize(payload ?? "null", CommandJsonContext.Default.QueryAppsRequest) ?? QueryAppsRequest.Empty;
+                payload = JsonSerializer.Serialize(query with
+                {
+                    Limit = Math.Clamp(query.Limit <= 0 ? 100 : query.Limit, 1, 100),
                     MaxJsonBytes = Math.Min(query.MaxJsonBytes <= 0 ? ProviderCommandProtocol.MaxInventoryJsonBytes : query.MaxJsonBytes,
-                        ProviderCommandProtocol.MaxInventoryJsonBytes) });
+                        ProviderCommandProtocol.MaxInventoryJsonBytes)
+                }, CommandJsonContext.Default.QueryAppsRequest);
             }
             if (kind == AndroidCommandKind.QueryAppIcons
-                && (JsonSerializer.Deserialize<QueryAppIconsRequest>(payload ?? "null")?.PackageNames?.Length ?? 0) > ProviderCommandProtocol.MaxIcons)
+                && (JsonSerializer.Deserialize(payload ?? "null", CommandJsonContext.Default.QueryAppIconsRequest)?.PackageNames?.Length ?? 0) > ProviderCommandProtocol.MaxIcons)
                 return ProviderCommandProtocol.Reply(request, false, null, "payload_too_large", "Too many icons.");
             var envelope = new AndroidCommandEnvelope(request.CorrelationId, kind, AndroidCommandTargetProfile.Work,
                 AndroidCommandInteractivity.NonInteractive, ProviderCommandPolicy.IsMutation(kind)

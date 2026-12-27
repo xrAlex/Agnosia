@@ -19,7 +19,7 @@ internal sealed class SetPackageHiddenCommandHandler(bool hidden) : IAndroidComm
         AndroidCommandExecutionContext context, CancellationToken cancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
-        var request = JsonSerializer.Deserialize<SetPackageHiddenRequest>(envelope.PayloadJson ?? "null");
+        var request = JsonSerializer.Deserialize(envelope.PayloadJson ?? "null", CommandJsonContext.Default.SetPackageHiddenRequest);
         var package = request?.PackageName;
         if (context.ActualProfile != AndroidCommandExecutionProfile.Work || context.PolicyManager is null
             || context.Admin is null || string.IsNullOrWhiteSpace(package))
@@ -48,7 +48,7 @@ internal sealed class SetPackageHiddenCommandHandler(bool hidden) : IAndroidComm
         var keyboardId = await AndroidKeyboardApi.FindRestoredKeyboardAsync(context.Context, package, cancellationToken)
             .ConfigureAwait(false);
         return Success("Приложение снова доступно в рабочем профиле.",
-            keyboardId is null ? null : JsonSerializer.Serialize(keyboardId));
+            keyboardId is null ? null : JsonSerializer.Serialize(keyboardId, CommandJsonContext.Default.String));
 
         AndroidCommandResultEnvelope Success(string message, string? data = null) => AndroidCommandResultEnvelope.Success(
             envelope.CorrelationId, envelope.Kind, context.Transport, data, message, stopwatch.Elapsed, "desired-state; session-serialized");

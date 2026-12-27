@@ -6,6 +6,7 @@ using Android.Content;
 using Android.Content.PM;
 using Exception = System.Exception;
 using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Agnosia.Android.Activities;
 
@@ -380,7 +381,7 @@ public sealed partial class DummyActivity : Activity
         CancellationToken cancellationToken,
         bool includeHidden = false)
     {
-        var deadline = DateTimeOffset.UtcNow + PackageAvailabilityWaitTimeout;
+        var started = Stopwatch.GetTimestamp();
         var attempt = 1;
         while (true)
         {
@@ -393,7 +394,7 @@ public sealed partial class DummyActivity : Activity
                 return true;
             }
 
-            if (DateTimeOffset.UtcNow >= deadline)
+            if (Stopwatch.GetElapsedTime(started) >= PackageAvailabilityWaitTimeout)
             {
                 Log.Warn(LogTag,
                     $"Timed out waiting for package {packageName} to become available after install. timeoutMs={PackageAvailabilityWaitTimeout.TotalMilliseconds:0}, pollMs={PackageAvailabilityRetryDelay.TotalMilliseconds:0}.");
@@ -442,7 +443,7 @@ public sealed partial class DummyActivity : Activity
     {
         if (manager is null) return $"Android не смог скрыть {packageName} после установки.";
 
-        var deadline = DateTimeOffset.UtcNow + HideAfterInstallRetryTimeout;
+        var started = Stopwatch.GetTimestamp();
         var attempt = 1;
         while (true)
         {
@@ -455,7 +456,7 @@ public sealed partial class DummyActivity : Activity
                 return null;
             }
 
-            if (DateTimeOffset.UtcNow >= deadline)
+            if (Stopwatch.GetElapsedTime(started) >= HideAfterInstallRetryTimeout)
             {
                 Log.Warn(LogTag,
                     $"Timed out hiding package {packageName} after install. lastError={hideError ?? "<none>"}.");

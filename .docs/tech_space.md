@@ -70,10 +70,22 @@
 
 | Проект | Target framework | Ответственность |
 | --- | --- | --- |
-| `Agnosia` | `net10.0` | UI на Avalonia, MVVM, модели, общий журнал, состояние экрана и команд. |
-| `Agnosia.Android.Api` | `net10.0;net10.0-android` | Общие контракты команд, переносимые DTO и тонкие Android API wrappers без сервисов и бизнес-логики. |
-| `Agnosia.Android` | `net10.0;net10.0-android` | Android-реализация bridge-слоя, orchestration, локальное хранение, сервисы, receiver-ы и профильные Activity. |
-| `Agnosia.Unit` | `net10.0` | Unit-тесты view model, командных контрактов, риск-анализа и state machine. |
+| `Agnosia` | `net11.0` | UI на Avalonia, MVVM, модели, общий журнал, состояние экрана и команд. |
+| `Agnosia.Android.Api` | `net11.0;net11.0-android` | Общие контракты команд, переносимые DTO и тонкие Android API wrappers без сервисов и бизнес-логики. |
+| `Agnosia.Android` | `net11.0;net11.0-android` | Android-реализация bridge-слоя, orchestration, локальное хранение, сервисы, receiver-ы и профильные Activity. |
+| `Agnosia.Unit` | `net11.0` | Unit-тесты view model, командных контрактов, риск-анализа и state machine. |
+
+Для сборки нужны .NET 11 SDK с рабочей нагрузкой `android`, JDK 25 (как в CI), Android SDK Platform 37.0 и Build-Tools 37.0.0. Версию C# определяет целевая платформа (C# 15). Для локальной сборки можно разместить SDK в `.dotnet`, Android SDK в `.android_sdk`, а JDK в `.android_jdk/25` или `.android_jdk`.
+
+```powershell
+dotnet workload restore Agnosia.sln
+dotnet build Agnosia.sln -c Release
+dotnet test --project Agnosia.Unit/Agnosia.Unit.csproj -c Release --no-build
+```
+
+Если SDK установлен в папке проекта, запускайте восстановление рабочей нагрузки через `.\.dotnet\dotnet.exe workload restore Agnosia.sln`. При отдельном восстановлении пакетов для Release используйте `dotnet restore Agnosia.sln -p:Configuration=Release`, чтобы загрузить инструменты ReadyToRun. Если в NuGet не настроены источники, добавьте к команде восстановления `--source https://api.nuget.org/v3/index.json`.
+
+Минимальная версия Android — API 31. Универсальный APK на CoreCLR включает `armeabi-v7a`, `arm64-v8a` и `x86_64`. Поддержка 32-битного x86 в .NET 11 отсутствует.
 
 Ключевой контракт приложения - `IPlatformBridge`. Он объединяет шесть сервисных интерфейсов:
 

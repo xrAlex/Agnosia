@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Agnosia.Android.Serialization;
 using Agnosia.Android.Services;
 using Android.Content;
 using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
@@ -45,7 +46,8 @@ internal sealed class WorkKeyboardRecovery : BroadcastReceiver
             var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
             var boot = HiddenAppSessionMonitorService.ReadBootCount(context);
             if (KeyboardAtShutdown.Capture(AndroidKeyboardApi.Read(context), boot) is { } snapshot)
-                storage.SetStringDurably(StorageKeys.WorkKeyboardAtShutdown, JsonSerializer.Serialize(snapshot));
+                storage.SetStringDurably(StorageKeys.WorkKeyboardAtShutdown,
+                    JsonSerializer.Serialize(snapshot, AndroidStorageJsonContext.Default.KeyboardAtShutdown));
             else
                 storage.RemoveDurably(StorageKeys.WorkKeyboardAtShutdown);
         }
@@ -62,7 +64,7 @@ internal sealed class WorkKeyboardRecovery : BroadcastReceiver
             var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
             if (storage.GetString(StorageKeys.WorkKeyboardAtShutdown) is not { } json) return;
             storage.RemoveDurably(StorageKeys.WorkKeyboardAtShutdown);
-            var previous = JsonSerializer.Deserialize<KeyboardAtShutdown>(json);
+            var previous = JsonSerializer.Deserialize(json, AndroidStorageJsonContext.Default.KeyboardAtShutdown);
             var boot = HiddenAppSessionMonitorService.ReadBootCount(context);
             if (previous is null || boot <= 0 || previous.BootCount != boot - 1) return;
             using var component = ComponentName.UnflattenFromString(previous.Id);

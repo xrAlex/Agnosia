@@ -54,7 +54,7 @@ internal static class PackageStateResultInterpreter
         {
             state = string.IsNullOrWhiteSpace(result.PayloadJson)
                 ? null
-                : JsonSerializer.Deserialize<PackageStateResult>(result.PayloadJson);
+                : JsonSerializer.Deserialize(result.PayloadJson, CommandJsonContext.Default.PackageStateResult);
         }
         catch (JsonException)
         {

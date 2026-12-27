@@ -2,36 +2,25 @@ using Agnosia.Android.Api.Platform;
 
 namespace Agnosia.Android.Gateways;
 
-internal sealed class AndroidQueryCache
+internal sealed class AndroidQueryCache(TimeProvider clock)
 {
     private static readonly TimeSpan BooleanCacheTtl = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan OwnerCheckSuccessTtl = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan AppInventoryQueryTtl = TimeSpan.FromSeconds(60);
 
-    private readonly Func<DateTimeOffset> _getUtcNow;
     private readonly Lock _sync = new();
     private readonly Dictionary<string, CachedBooleanQuery> _booleanQueries = [];
     private readonly Dictionary<string, CachedAppInventoryQuery> _appInventoryQueries = [];
     private WorkProfileOwnerCheckResult? _cachedOwnerCheckSuccess;
     private DateTimeOffset _ownerCheckExpiresAtUtc;
 
-    public static AndroidQueryCache Shared { get; } = new();
-
-    public AndroidQueryCache()
-        : this(() => DateTimeOffset.UtcNow)
-    {
-    }
-
-    internal AndroidQueryCache(Func<DateTimeOffset> getUtcNow)
-    {
-        _getUtcNow = getUtcNow;
-    }
+    public static AndroidQueryCache Shared { get; } = new(TimeProvider.System);
 
     public bool TryGetSuccessfulOwnerCheck(out WorkProfileOwnerCheckResult result)
     {
         lock (_sync)
         {
-            if (_cachedOwnerCheckSuccess is not null && _getUtcNow() <= _ownerCheckExpiresAtUtc)
+            if (_cachedOwnerCheckSuccess is not null && clock.GetUtcNow() <= _ownerCheckExpiresAtUtc)
             {
                 result = _cachedOwnerCheckSuccess;
                 return true;
@@ -50,7 +39,7 @@ internal sealed class AndroidQueryCache
         lock (_sync)
         {
             _cachedOwnerCheckSuccess = result;
-            _ownerCheckExpiresAtUtc = _getUtcNow() + OwnerCheckSuccessTtl;
+            _ownerCheckExpiresAtUtc = clock.GetUtcNow() + OwnerCheckSuccessTtl;
         }
     }
 
@@ -68,7 +57,7 @@ internal sealed class AndroidQueryCache
         lock (_sync)
         {
             if (_booleanQueries.TryGetValue(action, out var cached)
-                && _getUtcNow() - cached.CachedAt <= BooleanCacheTtl)
+                && clock.GetUtcNow() - cached.CachedAt <= BooleanCacheTtl)
             {
                 value = cached.Value;
                 return true;
@@ -85,7 +74,7 @@ internal sealed class AndroidQueryCache
     {
         lock (_sync)
         {
-            _booleanQueries[action] = new CachedBooleanQuery(value, _getUtcNow());
+            _booleanQueries[action] = new CachedBooleanQuery(value, clock.GetUtcNow());
         }
     }
 
@@ -109,7 +98,7 @@ internal sealed class AndroidQueryCache
         query = null!;
         if (string.IsNullOrWhiteSpace(pageToken)) return false;
 
-        var now = _getUtcNow();
+        var now = clock.GetUtcNow();
         lock (_sync)
         {
             PruneExpiredAppInventoryQueries(now);
@@ -130,7 +119,7 @@ internal sealed class AndroidQueryCache
     {
         if (string.IsNullOrWhiteSpace(pageToken)) return;
 
-        var now = _getUtcNow();
+        var now = clock.GetUtcNow();
         lock (_sync)
         {
             PruneExpiredAppInventoryQueries(now);
@@ -148,7 +137,7 @@ internal sealed class AndroidQueryCache
 
     private void PruneExpiredAppInventoryQueries(DateTimeOffset now)
     {
-        foreach (var (key, query) in _appInventoryQueries.ToArray())
+        foreach (var (key, query) in _appInventoryQueries)
             if (now - query.CachedAt > AppInventoryQueryTtl)
                 _appInventoryQueries.Remove(key);
     }

@@ -55,7 +55,7 @@ internal sealed class QueryPackageStateCommandHandler : IAndroidCommandHandler
         {
             query = string.IsNullOrWhiteSpace(envelope.PayloadJson)
                 ? null
-                : JsonSerializer.Deserialize<PackageStateQuery>(envelope.PayloadJson);
+                : JsonSerializer.Deserialize(envelope.PayloadJson, CommandJsonContext.Default.PackageStateQuery);
         }
         catch (JsonException)
         {
@@ -90,7 +90,7 @@ internal sealed class QueryPackageStateCommandHandler : IAndroidCommandHandler
                 hidden,
                 launchId,
                 recoveryAcknowledged,
-                HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(query.PackageName)));
+                HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(query.PackageName)), CommandJsonContext.Default.PackageStateResult);
 
             stopwatch.Stop();
             return Task.FromResult(AndroidCommandResultEnvelope.Success(
@@ -110,7 +110,7 @@ internal sealed class QueryPackageStateCommandHandler : IAndroidCommandHandler
                 false,
                 false,
                 HiddenAppSessionMonitorService.GetPersistedLaunchId(query.PackageName),
-                false));
+                false), CommandJsonContext.Default.PackageStateResult);
             return Task.FromResult(AndroidCommandResultEnvelope.Success(
                 envelope.CorrelationId,
                 envelope.Kind,

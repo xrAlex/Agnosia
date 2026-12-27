@@ -6,6 +6,14 @@ namespace Agnosia.Unit.Android.Commands;
 public sealed class AndroidCommandHandlerExecutorTests
 {
     [Fact]
+    public void Duplicate_command_handlers_are_rejected_at_registration()
+    {
+        var first = new TestHandler(AndroidCommandKind.QueryLogs);
+        var second = new TestHandler(AndroidCommandKind.QueryLogs);
+        Assert.Throws<ArgumentException>(() => new AndroidCommandHandlerExecutor([first, second]));
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ReturnsMissingHandlerFailure_WhenHandlerIsNotRegistered()
     {
         var executor = new AndroidCommandHandlerExecutor([]);

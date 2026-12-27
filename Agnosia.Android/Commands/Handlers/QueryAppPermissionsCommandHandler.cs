@@ -16,7 +16,7 @@ internal sealed class QueryAppPermissionsCommandHandler : IAndroidCommandHandler
     public async Task<AndroidCommandResultEnvelope> ExecuteAsync(AndroidCommandEnvelope envelope,
         AndroidCommandExecutionContext context, CancellationToken cancellationToken)
     {
-        var request = JsonSerializer.Deserialize<AppPermissionsRequest>(envelope.PayloadJson ?? "null");
+        var request = JsonSerializer.Deserialize(envelope.PayloadJson ?? "null", CommandJsonContext.Default.AppPermissionsRequest);
         if (context.ActualProfile != AndroidCommandExecutionProfile.Work || context.PolicyManager is null
             || context.Admin is null || !context.PolicyManager.IsProfileOwnerApp(context.Context.PackageName!)
             || string.IsNullOrWhiteSpace(request?.PackageName))
@@ -27,7 +27,8 @@ internal sealed class QueryAppPermissionsCommandHandler : IAndroidCommandHandler
         cancellationToken.ThrowIfCancellationRequested();
         var permissions = AndroidAppPermissionReader.Read(context.Context, request.PackageName, context.PolicyManager, context.Admin);
         return AndroidCommandResultEnvelope.Success(envelope.CorrelationId, envelope.Kind, context.Transport,
-            JsonSerializer.Serialize(permissions), "Разрешения обновлены.", TimeSpan.Zero, "live; work-profile");
+            JsonSerializer.Serialize(permissions, CommandJsonContext.Default.IReadOnlyListAppPermissionSnapshot),
+            "Разрешения обновлены.", TimeSpan.Zero, "live; work-profile");
     }
 #endif
 }

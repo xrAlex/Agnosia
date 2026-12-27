@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Agnosia.Android.Platform;
 
 internal sealed class AndroidDirectProfileProvisioningStore(LocalStorageManager storage, int bootCount) : IDirectProfileProvisioningStore
@@ -21,7 +23,7 @@ internal sealed class AndroidDirectProfileProvisioningStore(LocalStorageManager 
         };
         if (state.UserSerial >= 0)
         {
-            values[StorageKeys.ManagedProfileUserHandle] = FormattableString.Invariant($"UserHandle{{{state.UserId}}}");
+            values[StorageKeys.ManagedProfileUserHandle] = string.Create(CultureInfo.InvariantCulture, $"UserHandle{{{state.UserId}}}");
             storage.SetLong(StorageKeys.ManagedProfileUserSerial, state.UserSerial);
             storage.SetLong(StorageKeys.ManagedProfileProvisionedAtUtc, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         }

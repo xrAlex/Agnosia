@@ -22,8 +22,8 @@ internal sealed class ProviderLogPageStore
         IReadOnlyList<AppLogEntry> entries;
         lock (_sync)
         {
-            foreach (var key in _snapshots.Where(pair => pair.Value.Expires <= now).Select(pair => pair.Key).ToArray())
-                _snapshots.Remove(key);
+            foreach (var (key, entry) in _snapshots)
+                if (entry.Expires <= now) _snapshots.Remove(key);
             if (!_snapshots.TryGetValue(request.PageToken, out var snapshot))
             {
                 if (request.Offset != 0) throw new InvalidOperationException("Log snapshot expired.");
@@ -57,7 +57,7 @@ internal sealed class ProviderLogPageStore
     {
         var largestEnvelope = new ProviderCommandMessage(ProviderCommandProtocol.Version, Guid.NewGuid(), "QueryLogs",
             int.MaxValue, int.MaxValue, new string('F', 64), long.MaxValue, long.MaxValue, true, true,
-            JsonSerializer.Serialize(page), null, new string('x', 1024), new string('F', 64));
+            JsonSerializer.Serialize(page, CommandJsonContext.Default.ProviderLogPageResponse), null, new string('x', 1024), new string('F', 64));
         try { ProviderCommandProtocol.Serialize(largestEnvelope); return true; }
         catch (InvalidDataException) { return false; }
     }

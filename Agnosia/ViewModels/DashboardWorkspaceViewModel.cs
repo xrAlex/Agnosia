@@ -718,7 +718,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             }
             _workAppRefreshPending = true;
             TryStartPendingWorkAppRefresh();
-        });
+        }).AsTask();
     }
 
     public void HandleWorkAppFrozen(string packageName)
@@ -732,7 +732,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
                 _workAppRefreshPending = true;
                 TryStartPendingWorkAppRefresh();
             }
-        });
+        }).AsTask();
     }
 
     private void TryStartPendingWorkAppRefresh()

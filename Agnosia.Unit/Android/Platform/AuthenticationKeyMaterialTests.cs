@@ -13,6 +13,8 @@ public sealed class AuthenticationKeyMaterialTests
 
         Assert.Equal(32, Convert.FromHexString(first).Length);
         Assert.Equal(32, Convert.FromHexString(second).Length);
+        Assert.Equal(first, Convert.ToHexString(Convert.FromHexString(first)));
+        Assert.True(AuthenticationKeyMaterial.IsValid(first));
         Assert.NotEqual(first, second);
     }
 
@@ -20,6 +22,8 @@ public sealed class AuthenticationKeyMaterialTests
     public void IsValid_accepts_exactly_32_bytes_of_hex_key_material()
     {
         Assert.True(AuthenticationKeyMaterial.IsValid(new string('A', 64)));
+        Assert.True(AuthenticationKeyMaterial.IsValid(string.Concat(Enumerable.Repeat("0123456789aBcDeF", 4))));
+        Assert.False(AuthenticationKeyMaterial.IsValid(new string('Ａ', 64)));
     }
 
     [Theory]

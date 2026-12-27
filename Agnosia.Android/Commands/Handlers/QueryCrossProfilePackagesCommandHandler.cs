@@ -50,7 +50,7 @@ internal sealed class QueryCrossProfilePackagesCommandHandler : IAndroidCommandH
             envelope.CorrelationId,
             envelope.Kind,
             context.Transport,
-            JsonSerializer.Serialize(packages),
+            JsonSerializer.Serialize(packages, CommandJsonContext.Default.StringArray),
             "Cross-profile package query completed.",
             stopwatch.Elapsed,
             $"packageCount={packages.Length}; actualProfile={context.ActualProfile}; contextSource={context.ContextSource}"));

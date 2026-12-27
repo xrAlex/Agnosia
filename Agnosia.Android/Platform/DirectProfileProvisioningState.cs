@@ -18,8 +18,8 @@ internal sealed record DirectProfileProvisioningState(
     int ParentId, long ParentSerial, int UserId, long UserSerial, DirectProfileProvisioningStage Stage,
     int? UncertainBootCount = null)
 {
-    public string Encode() => FormattableString.Invariant($"1|{ParentId}|{ParentSerial}|{UserId}|{UserSerial}|{Stage}")
-                              + (UncertainBootCount is { } boot ? "|" + boot.ToString(CultureInfo.InvariantCulture) : "");
+    public string Encode() => string.Create(CultureInfo.InvariantCulture,
+        $"1|{ParentId}|{ParentSerial}|{UserId}|{UserSerial}|{Stage}{(UncertainBootCount.HasValue ? "|" : "")}{UncertainBootCount}");
 
     public bool RequiresReboot(int bootCount) => Stage == DirectProfileProvisioningStage.AwaitingReboot
                                                && (UncertainBootCount is null || bootCount <= UncertainBootCount);
@@ -33,18 +33,20 @@ internal sealed record DirectProfileProvisioningState(
 
     public static DirectProfileProvisioningState Decode(string value)
     {
-        var parts = value.Split('|');
-        if (parts.Length is not (6 or 7) || parts[0] != "1"
-            || !int.TryParse(parts[1], CultureInfo.InvariantCulture, out var parent) || parent < 0
-            || !long.TryParse(parts[2], CultureInfo.InvariantCulture, out var parentSerial) || parentSerial < 0
-            || !int.TryParse(parts[3], CultureInfo.InvariantCulture, out var user) || user < -1 || user == 0
-            || !long.TryParse(parts[4], CultureInfo.InvariantCulture, out var serial) || serial < -1
-            || !Enum.TryParse<DirectProfileProvisioningStage>(parts[5], out var stage) || !Enum.IsDefined(stage))
+        var text = value.AsSpan();
+        Span<Range> fields = stackalloc Range[8]; // One extra slot to detect trailing fields.
+        var fieldCount = text.Split(fields, '|');
+        if (fieldCount is not (6 or 7) || text[fields[0]] is not "1"
+            || !int.TryParse(text[fields[1]], CultureInfo.InvariantCulture, out var parent) || parent < 0
+            || !long.TryParse(text[fields[2]], CultureInfo.InvariantCulture, out var parentSerial) || parentSerial < 0
+            || !int.TryParse(text[fields[3]], CultureInfo.InvariantCulture, out var user) || user < -1 || user == 0
+            || !long.TryParse(text[fields[4]], CultureInfo.InvariantCulture, out var serial) || serial < -1
+            || !Enum.TryParse<DirectProfileProvisioningStage>(text[fields[5]], out var stage) || !Enum.IsDefined(stage))
             throw new FormatException("Invalid direct provisioning state.");
         int? boot = null;
-        if (parts.Length == 7)
+        if (fieldCount == 7)
         {
-            if (!int.TryParse(parts[6], CultureInfo.InvariantCulture, out var count) || count < 0)
+            if (!int.TryParse(text[fields[6]], CultureInfo.InvariantCulture, out var count) || count < 0)
                 throw new FormatException("Invalid boot count.");
             boot = count;
         }

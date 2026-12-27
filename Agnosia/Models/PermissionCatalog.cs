@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace Agnosia.Models;
 
 internal static class PermissionCatalog
@@ -9,7 +11,7 @@ internal static class PermissionCatalog
         !isGranted && !canRequest &&
         kind is PermissionKind.UsageStats or PermissionKind.PackageInstall or PermissionKind.WorkAllFiles;
 
-    private static readonly IReadOnlyDictionary<PermissionKind, PermissionDefinition> Definitions =
+    private static readonly FrozenDictionary<PermissionKind, PermissionDefinition> Definitions =
         new Dictionary<PermissionKind, PermissionDefinition>
         {
             [PermissionKind.WorkProfile] = new(
@@ -60,7 +62,7 @@ internal static class PermissionCatalog
                 "Нужно для отображения окна, которое позволяет запускать VPN после заморозки приложения в рабочем профиле. В настройках Agnosia в основном профиле включите «Поверх других приложений».",
                 "Получено",
                 "Открыть настройки")
-        };
+        }.ToFrozenDictionary();
 
     public static PermissionSnapshot CreateSnapshot(
         PermissionKind kind,

@@ -5,10 +5,12 @@
         <BaseIntermediateOutputPath>$(MSBuildThisFileDirectory).artifacts\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
         <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\obj\**;$(MSBuildThisFileDirectory).artifacts\**</DefaultItemExcludes>
         <AndroidSdkDirectory Condition="'$(AndroidSdkDirectory)' == '' and Exists('$(MSBuildThisFileDirectory).android_sdk')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory).android_sdk'))</AndroidSdkDirectory>
-        <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and Exists('$(MSBuildThisFileDirectory).android_jdk')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory).android_jdk'))</JavaSdkDirectory>
+        <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and Exists('$(MSBuildThisFileDirectory).android_jdk/25/bin')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory).android_jdk/25'))</JavaSdkDirectory>
+        <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and '$(JAVA_HOME)' != '' and Exists('$(JAVA_HOME)/bin')">$(JAVA_HOME)</JavaSdkDirectory>
+        <JavaSdkDirectory Condition="'$(JavaSdkDirectory)' == '' and Exists('$(MSBuildThisFileDirectory).android_jdk/bin')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory).android_jdk'))</JavaSdkDirectory>
     </PropertyGroup>
 
-    <PropertyGroup Condition="$([System.String]::Copy('$(MSBuildProjectName)').Contains('Android'))">
+    <PropertyGroup Condition="$(MSBuildProjectName.Contains('Android'))">
         <ApplicationDisplayVersion>$(AppVersion)</ApplicationDisplayVersion>
     </PropertyGroup>
 </Project>

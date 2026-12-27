@@ -7,6 +7,8 @@ using Agnosia.Android.Infrastructure;
 
 namespace Agnosia.Android.Commands.Handlers;
 
+internal sealed record SynchronizePreferenceRequest(string Name, bool Boolean);
+
 internal sealed class SynchronizePreferenceCommandHandler : IAndroidCommandHandler
 {
     public AndroidCommandKind Kind => AndroidCommandKind.SynchronizePreference;

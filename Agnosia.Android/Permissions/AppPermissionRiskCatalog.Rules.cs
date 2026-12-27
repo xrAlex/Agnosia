@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Agnosia.Models;
 
 namespace Agnosia.Android.Permissions;
@@ -92,14 +93,14 @@ public static partial class AppPermissionRiskCatalog
     private const string HealthBackground = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND";
     private const string HealthHistory = "android.permission.health.READ_HEALTH_DATA_HISTORY";
 
-    private static readonly Dictionary<string, string> ForegroundServicePermissionByType =
-        new(StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, string> ForegroundServicePermissionByType =
+        new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [FgsCamera] = ForegroundServiceCamera,
             [FgsLocation] = ForegroundServiceLocation,
             [FgsMediaProjection] = ForegroundServiceMediaProjection,
             [FgsMicrophone] = ForegroundServiceMicrophone
-        };
+        }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly PermissionCombinationRule[] CriticalRules =
     [

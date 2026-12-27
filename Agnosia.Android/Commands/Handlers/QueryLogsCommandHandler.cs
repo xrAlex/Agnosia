@@ -1,17 +1,19 @@
+using System.Text.Json.Serialization;
+using Agnosia.Android.Api.Commands;
 #if AGNOSIA_ANDROID
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 #endif
 
 namespace Agnosia.Android.Commands.Handlers;
 
 internal sealed class QueryLogsCommandHandler : IAndroidCommandHandler
 {
-    private readonly ProviderLogPageStore _pages = new();
     public AndroidCommandKind Kind => AndroidCommandKind.QueryLogs;
 
 #if AGNOSIA_ANDROID
+    private readonly ProviderLogPageStore _pages = new();
+
     public Task<AndroidCommandResultEnvelope> ExecuteAsync(
         AndroidCommandEnvelope envelope,
         AndroidCommandExecutionContext context,
@@ -24,11 +26,12 @@ internal sealed class QueryLogsCommandHandler : IAndroidCommandHandler
         {
             try
             {
-                var request = JsonSerializer.Deserialize<ProviderLogPageRequest>(envelope.PayloadJson ?? "null")
+                var request = JsonSerializer.Deserialize(envelope.PayloadJson ?? "null", CommandJsonContext.Default.ProviderLogPageRequest)
                               ?? throw new InvalidDataException("Log page request is missing.");
                 var page = _pages.Read(request, () => AndroidAppLogArchive.Load(context.Context), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 return Task.FromResult(AndroidCommandResultEnvelope.Success(envelope.CorrelationId, envelope.Kind,
-                    context.Transport, JsonSerializer.Serialize(page), "Log page loaded.", stopwatch.Elapsed, "paged snapshot"));
+                    context.Transport, JsonSerializer.Serialize(page, CommandJsonContext.Default.ProviderLogPageResponse),
+                    "Log page loaded.", stopwatch.Elapsed, "paged snapshot"));
             }
             catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException)
             {
@@ -39,7 +42,7 @@ internal sealed class QueryLogsCommandHandler : IAndroidCommandHandler
         }
         var logs = AndroidAppLogArchive.Load(context.Context).ToList();
         var logsJson = JsonSerializer.Serialize(logs, AndroidApiJsonContext.Default.ListAppLogEntry);
-        var payloadJson = JsonSerializer.Serialize(new QueryLogsPayload(logsJson));
+        var payloadJson = JsonSerializer.Serialize(new QueryLogsPayload(logsJson), CommandJsonContext.Default.QueryLogsPayload);
 
         stopwatch.Stop();
         return Task.FromResult(AndroidCommandResultEnvelope.Success(
@@ -51,9 +54,8 @@ internal sealed class QueryLogsCommandHandler : IAndroidCommandHandler
             stopwatch.Elapsed,
             $"logCount={logs.Count}"));
     }
-
-    private sealed record QueryLogsPayload(
-        [property: JsonPropertyName(AndroidCommandContract.ResultLogsJson)]
-        string LogsJson);
 #endif
 }
+
+internal sealed record QueryLogsPayload(
+    [property: JsonPropertyName(AndroidCommandContract.ResultLogsJson)] string LogsJson);

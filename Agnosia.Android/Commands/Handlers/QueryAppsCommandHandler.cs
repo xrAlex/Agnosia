@@ -50,7 +50,7 @@ internal sealed class QueryAppsCommandHandler : IAndroidCommandHandler
                 AndroidCommandContract.ErrorAppInventoryUnavailable);
         }
         var response = CreateResponse(request, inventory);
-        var payloadJson = JsonSerializer.Serialize(response);
+        var payloadJson = JsonSerializer.Serialize(response, CommandJsonContext.Default.QueryAppsResponse);
 
         stopwatch.Stop();
         return AndroidCommandResultEnvelope.Success(
@@ -70,7 +70,7 @@ internal sealed class QueryAppsCommandHandler : IAndroidCommandHandler
 
         try
         {
-            return JsonSerializer.Deserialize<QueryAppsRequest>(payloadJson) ?? QueryAppsRequest.Empty;
+            return JsonSerializer.Deserialize(payloadJson, CommandJsonContext.Default.QueryAppsRequest) ?? QueryAppsRequest.Empty;
         }
         catch (JsonException)
         {

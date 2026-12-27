@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Agnosia.Android.Serialization;
 using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
 
 namespace Agnosia.Android.Gateways;
@@ -9,7 +10,7 @@ internal static class AndroidKnownWorkPackages
 {
     private const string LogTag = "AgnosiaProfileCommand";
     private const string StorageKeyPrefix = "known_work_packages:";
-    private static readonly object Sync = new();
+    private static readonly Lock Sync = new();
 
     public static string[] Read(long profileSerial)
     {
@@ -63,7 +64,7 @@ internal static class AndroidKnownWorkPackages
         if (string.IsNullOrWhiteSpace(raw)) return [];
         try
         {
-            return JsonSerializer.Deserialize<string[]>(raw)?
+            return JsonSerializer.Deserialize(raw, AndroidStorageJsonContext.Default.StringArray)?
                 .Where(static name => !string.IsNullOrWhiteSpace(name))
                 .Distinct(StringComparer.Ordinal)
                 .ToArray() ?? [];
@@ -79,6 +80,6 @@ internal static class AndroidKnownWorkPackages
     private static void WriteCore(LocalStorageManager storage, long serial, IEnumerable<string> names)
     {
         storage.SetString(StorageKeyPrefix + serial,
-            JsonSerializer.Serialize(names.OrderBy(static name => name, StringComparer.Ordinal)));
+            JsonSerializer.Serialize(names.Order(StringComparer.Ordinal), AndroidStorageJsonContext.Default.IEnumerableString));
     }
 }

@@ -276,7 +276,7 @@ internal static class HiddenAppShortcutManager
             targetActivity,
             label,
             iconBase64,
-            existing?.Token ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(16)),
+            existing?.Token ?? RandomNumberGenerator.GetHexString(32, lowercase: false),
             isSystem || existing?.IsSystem == true);
         error = string.Empty;
         return true;

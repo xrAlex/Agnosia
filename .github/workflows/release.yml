@@ -27,16 +27,20 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "25"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "10.0.202"
+          dotnet-version: "11.0.x"
           workloads: android
 
+      - name: Install Android SDK components
+        shell: pwsh
+        run: '& "$env:ANDROID_HOME\cmdline-tools\latest\bin\sdkmanager.bat" "platforms;android-37.0" "build-tools;37.0.0"'
+
       - name: Restore
-        run: dotnet restore Agnosia.sln
+        run: dotnet restore Agnosia.sln -p:Configuration=Release
 
       - name: Run unit tests
         run: dotnet test --project Agnosia.Unit/Agnosia.Unit.csproj --no-restore --configuration Release --verbosity minimal
@@ -110,16 +114,17 @@ jobs:
 
           foreach ($variant in $variants) {
             $variantName = $variant.Name
+            $publishDir = Join-Path $env:RUNNER_TEMP "agnosia-$variantName"
             $publishArgs = @(
               "publish", $env:PROJECT_PATH,
-              "-f", "net10.0-android",
+              "-f", "net11.0-android",
               "-c", "Release",
+              "-o", $publishDir,
               "-p:AppVersion=$displayVersion",
               "-p:Version=$displayVersion",
               "-p:InformationalVersion=$tag",
               "-p:ApplicationDisplayVersion=$displayVersion",
               "-p:ApplicationVersion=$androidVersionCode",
-              "-p:AndroidPackageFormat=apk",
               "-p:AndroidKeyStore=true",
               "-p:AndroidSigningKeyStore=$env:ANDROID_KEYSTORE_PATH",
               "-p:AndroidSigningKeyAlias=$env:ANDROID_KEYSTORE_ALIAS",
@@ -140,17 +145,13 @@ jobs:
               exit $LASTEXITCODE
             }
 
-            $apk = Get-ChildItem -Path Agnosia.Android/bin/Release/net10.0-android -Recurse -Filter "*.apk" |
-              Where-Object { $_.FullName -match "\\publish\\" } |
-              Sort-Object LastWriteTime -Descending |
-              Select-Object -First 1
-
-            if (-not $apk) {
-              throw "Published APK for $variantName was not found."
+            $apks = @(Get-ChildItem -LiteralPath $publishDir -File -Filter "*-Signed.apk")
+            if ($apks.Count -ne 1) {
+              throw "Expected one signed APK for $variantName, found $($apks.Count)."
             }
 
             $assetPath = Join-Path $env:RELEASE_DIR $variant.AssetName
-            Copy-Item -LiteralPath $apk.FullName -Destination $assetPath -Force
+            Copy-Item -LiteralPath $apks[0].FullName -Destination $assetPath -Force
           }
 
       - name: Upload APK artifact

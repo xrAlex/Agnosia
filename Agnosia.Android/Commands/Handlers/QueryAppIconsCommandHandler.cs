@@ -52,7 +52,7 @@ internal sealed class QueryAppIconsCommandHandler : IAndroidCommandHandler
 
         try
         {
-            return JsonSerializer.Deserialize<QueryAppIconsRequest>(payloadJson) ?? QueryAppIconsRequest.Empty;
+            return JsonSerializer.Deserialize(payloadJson, CommandJsonContext.Default.QueryAppIconsRequest) ?? QueryAppIconsRequest.Empty;
         }
         catch (JsonException)
         {
@@ -66,7 +66,7 @@ internal sealed class QueryAppIconsCommandHandler : IAndroidCommandHandler
         Stopwatch stopwatch,
         IReadOnlyDictionary<string, byte[]?> icons)
     {
-        var payloadJson = JsonSerializer.Serialize(new QueryAppIconsResponse(icons));
+        var payloadJson = JsonSerializer.Serialize(new QueryAppIconsResponse(icons), CommandJsonContext.Default.QueryAppIconsResponse);
 
         stopwatch.Stop();
         return AndroidCommandResultEnvelope.Success(

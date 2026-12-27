@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+
 namespace Agnosia.ViewModels;
 
 // Explicit mappings keep changes to engine rules reviewable. Permission prefixes or score
@@ -13,10 +15,10 @@ internal static class AppRiskReportTextCatalog
     internal sealed record Rule(string[] Meanings, bool Internet = false, bool ScreenChannels = false);
 
     internal static IReadOnlyDictionary<string, Meaning> Meanings { get; } = CreateMeanings();
-    internal static IReadOnlyDictionary<string, Rule> Rules { get; } = CreateRules();
+    internal static FrozenDictionary<string, Rule> Rules { get; } = CreateRules();
     internal static IEnumerable<string> RuleIds => Rules.Keys;
 
-    private static Dictionary<string, Meaning> CreateMeanings()
+    private static OrderedDictionary<string, Meaning> CreateMeanings()
     {
         var all = new Meaning[]
         {
@@ -85,10 +87,13 @@ internal static class AppRiskReportTextCatalog
             new("vpn", Topic.Device, "управлять сетевым подключением телефона и настраивать VPN", ["BIND_VPN_SERVICE", "android.observed.VpnControl"]),
             new("assistant-role", Topic.Device, "работать системным помощником", ["android.observed.AssistantRole"], ConfirmedText: "Приложение выбрано помощником телефона.")
         };
-        return all.ToDictionary(m => m.Id, StringComparer.Ordinal);
+        // The order of meanings determines the order of sentences within each topic.
+        var meanings = new OrderedDictionary<string, Meaning>(all.Length, StringComparer.Ordinal);
+        foreach (var meaning in all) meanings.Add(meaning.Id, meaning);
+        return meanings;
     }
 
-    private static Dictionary<string, Rule> CreateRules()
+    private static FrozenDictionary<string, Rule> CreateRules()
     {
         var rules = new Dictionary<string, Rule>(StringComparer.Ordinal);
         void Add(string[] ids, string[] meanings, bool internet = false, bool screenChannels = false)
@@ -191,6 +196,6 @@ internal static class AppRiskReportTextCatalog
         Add(["SU-UI-ADMIN-01"], ["admin"]);
         Add(["SU-VPN-01"], ["vpn"]);
         Add(["SU-ASSIST-ROLE-01"], ["assistant-role"]);
-        return rules;
+        return rules.ToFrozenDictionary(StringComparer.Ordinal);
     }
 }

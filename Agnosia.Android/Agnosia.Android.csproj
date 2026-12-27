@@ -1,27 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <TargetFrameworks>net10.0;net10.0-android</TargetFrameworks>
+        <TargetFrameworks>net11.0;net11.0-android</TargetFrameworks>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
-        <LangVersion>14.0</LangVersion>
         <RootNamespace>Agnosia.Android</RootNamespace>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android'">
+    <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-android'">
         <OutputType>Exe</OutputType>
         <SupportedOSPlatformVersion>31</SupportedOSPlatformVersion>
         <ApplicationId>com.agnosia.app</ApplicationId>
-        <AndroidPackageFormat>apk</AndroidPackageFormat>
-        <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+        <AndroidPackageFormats>apk</AndroidPackageFormats>
         <DefineConstants>$(DefineConstants);AGNOSIA_ANDROID</DefineConstants>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' and '$(AgnosiaAndroidPackageVariant)' == 'universal'">
-        <!-- Release universal APK should include 32-bit and 64-bit Android ABIs. -->
-        <RuntimeIdentifiers>android-arm;android-arm64;android-x86;android-x64</RuntimeIdentifiers>
+    <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-android' and '$(AgnosiaAndroidPackageVariant)' == 'universal'">
+        <!-- CoreCLR supports 32-bit ARM, 64-bit ARM and x86-64. -->
+        <RuntimeIdentifiers>android-arm;android-arm64;android-x64</RuntimeIdentifiers>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android' and '$(Configuration)' == 'Debug'">
+    <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0-android' and '$(Configuration)' == 'Debug'">
         <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
         <!-- The app runs in both personal and work profiles; the Android debug transport uses a fixed localhost port. -->
         <Optimize>true</Optimize>
@@ -30,14 +28,14 @@
         <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
     </PropertyGroup>
 
-    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-android'">
+    <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-android'">
         <PackageReference Include="Avalonia.Android"/>
         <!-- Keep Avalonia.Android's Lifecycle dependencies aligned with AndroidX.Core. -->
         <PackageReference Include="Xamarin.AndroidX.AppCompat"/>
         <PackageReference Include="Xamarin.AndroidX.Core.SplashScreen"/>
     </ItemGroup>
 
-    <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
         <Compile Remove="**\*.cs"/>
         <Compile Include="Activities\HiddenAppLaunchPreflight.cs"/>
         <Compile Include="Activities\NewPackageInstallRecovery.cs"/>
@@ -51,6 +49,7 @@
         <Compile Include="Packages\PackageInventoryQuery.cs"/>
         <Compile Include="Storage\AndroidSettingsWrite.cs"/>
         <Compile Include="Storage\PendingBooleanSettingsSync.cs"/>
+        <Compile Include="Serialization\AndroidStorageJsonContext.cs"/>
         <Compile Include="Files\AgnosiaFileShuttleContract.cs"/>
         <Compile Include="Files\AgnosiaFileShuttleFileName.cs"/>
         <Compile Include="Files\AgnosiaFileShuttleClientRegistry.cs"/>
@@ -66,6 +65,7 @@
         <Compile Include="Permissions\AppPermissionRiskCatalog.Scoring.cs"/>
         <Compile Include="Permissions\AppPermissionRiskInput.cs"/>
         <Compile Include="Commands\AndroidCommandEnvelope.cs"/>
+        <Compile Include="Commands\CommandJsonContext.cs"/>
         <Compile Include="Commands\Provider\*.cs"/>
         <Compile Include="Commands\AndroidCommandInteractivity.cs"/>
         <Compile Include="Commands\AndroidCommandKind.cs"/>

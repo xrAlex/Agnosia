@@ -13,8 +13,8 @@ internal sealed class ProviderReplayStore
         var fingerprint = ProviderCommandProtocol.Fingerprint(request);
         lock (_sync)
         {
-            foreach (var id in _entries.Where(pair => pair.Value.Expires < now && pair.Value.Result.IsCompleted)
-                         .Select(pair => pair.Key).ToArray()) _entries.Remove(id);
+            foreach (var (id, entry) in _entries)
+                if (entry.Expires < now && entry.Result.IsCompleted) _entries.Remove(id);
             if (_entries.TryGetValue(request.CorrelationId, out var previous))
                 return previous.Fingerprint == fingerprint ? previous.Result : Task.FromResult(
                     ProviderCommandProtocol.Reply(request, false, null, "replay_conflict", "Request identity was reused."));

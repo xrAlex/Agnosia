@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Agnosia.Android.Commands;
 
 namespace Agnosia.Android.Packages;
 
@@ -93,7 +94,7 @@ internal sealed record KeyboardInventory(string? SelectedId, IReadOnlyList<TextK
         if (string.IsNullOrWhiteSpace(payload)) return null;
         try
         {
-            var id = JsonSerializer.Deserialize<string>(payload);
+            var id = JsonSerializer.Deserialize(payload, CommandJsonContext.Default.String);
             return id is not null && id.StartsWith(packageName + "/", StringComparison.Ordinal)
                 && id.Length > packageName.Length + 1 ? id : null;
         }

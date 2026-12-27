@@ -1,18 +1,20 @@
 namespace Agnosia.Android.Files;
 
-internal sealed class AgnosiaFileShuttleListingStore
+internal sealed class AgnosiaFileShuttleListingStore(TimeProvider clock)
 {
     private const int MaxSnapshots = 4;
     private const long MaxSnapshotCharacters = 2_000_000;
     private readonly Dictionary<string, Snapshot> _snapshots = [];
 
+    public AgnosiaFileShuttleListingStore() : this(TimeProvider.System) { }
+
     // The service's single Handler owns the store.
     public AgnosiaFileShuttlePayloadPage ReadPage(string path, string? token, int offset,
         int maxItems, int maxBytes, Func<IReadOnlyList<AgnosiaFileShuttleDocumentInfo>> load)
     {
-        var now = DateTimeOffset.UtcNow;
-        foreach (var key in _snapshots.Where(entry => entry.Value.ExpiresAt <= now).Select(entry => entry.Key).ToArray())
-            _snapshots.Remove(key);
+        var now = clock.GetUtcNow();
+        foreach (var (key, entry) in _snapshots)
+            if (entry.ExpiresAt <= now) _snapshots.Remove(key);
 
         Snapshot snapshot;
         if (string.IsNullOrEmpty(token))

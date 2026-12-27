@@ -26,7 +26,7 @@ public class LocalizationConverter : IValueConverter
         }
 
         var localizedFormat = (string)resourceValue;
-        return parts.Length > 1 ? string.Format(localizedFormat, parts.Skip(1).Cast<object>().ToArray()) : localizedFormat;
+        return parts.Length > 1 ? string.Format(localizedFormat, parts.AsSpan(1)) : localizedFormat;
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)

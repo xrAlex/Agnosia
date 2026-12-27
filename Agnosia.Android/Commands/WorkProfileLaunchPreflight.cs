@@ -12,7 +12,7 @@ internal static partial class WorkProfileLaunchPreflight
         var query = new AndroidCommandEnvelope(Guid.NewGuid(), AndroidCommandKind.QueryPackageState,
             AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.UserBlocking, TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(new PackageStateQuery(packageName)));
+            JsonSerializer.Serialize(new PackageStateQuery(packageName), CommandJsonContext.Default.PackageStateQuery));
         var result = await center.ExecuteAsync(query, token).ConfigureAwait(false);
         return WorkAppLaunchPlan.FromSnapshot(PackageStateResultInterpreter.ReadSnapshot(result, packageName));
     }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Agnosia.Android.Serialization;
 using Android.Content;
 using Android.OS;
 using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
@@ -6,7 +7,6 @@ using Uri = Android.Net.Uri;
 
 namespace Agnosia.Android.Commands;
 
-internal sealed record CommandProviderAccess(int UserId, long Serial, string Generation);
 internal sealed record CommandAccessResult(CommandProviderAccess? Access, string? Error)
 {
     public bool Ready => Access is not null && Error is null;
@@ -148,7 +148,8 @@ internal sealed class CommandAccessCoordinator(Context context, LocalStorageMana
                 return new(null, response.ErrorCode ?? "provider_unavailable");
             }
             lock (_sync) { _ready = access; _legacyProfileRoute = false; }
-            storage.SetStringDurably(AccessKey, JsonSerializer.Serialize(access));
+            storage.SetStringDurably(AccessKey,
+                JsonSerializer.Serialize(access, AndroidStorageJsonContext.Default.CommandProviderAccess));
             Log.Info("AgnosiaCommandAccess", $"Provider ready. user={userId}; protocol={response.ProtocolVersion}.");
             return new(access, null);
         }
@@ -177,7 +178,11 @@ internal sealed class CommandAccessCoordinator(Context context, LocalStorageMana
 
     private CommandProviderAccess? ReadAccess()
     {
-        try { return JsonSerializer.Deserialize<CommandProviderAccess>(storage.GetString(AccessKey) ?? "null"); }
+        try
+        {
+            return JsonSerializer.Deserialize(storage.GetString(AccessKey) ?? "null",
+                AndroidStorageJsonContext.Default.CommandProviderAccess);
+        }
         catch (JsonException) { storage.Remove(AccessKey); return null; }
     }
 

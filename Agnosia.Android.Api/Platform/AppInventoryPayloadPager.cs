@@ -18,69 +18,40 @@ public static class AppInventoryPayloadPager
         var safeOffset = Math.Clamp(offset, 0, totalCount);
         var remainingCount = totalCount - safeOffset;
         if (remainingCount == 0)
-            return CreateResult([], safeOffset, safeOffset, false, totalCount);
+            return new AppInventoryPayloadPage([], "[]", safeOffset, safeOffset, false, totalCount, 2);
 
         var maxItems = limit <= 0
             ? remainingCount
             : Math.Min(limit, remainingCount);
         var pageItems = new List<AppServiceModel>(maxItems);
-        var json = "[]";
-        var jsonBytes = Encoding.UTF8.GetByteCount(json);
+        var json = new StringBuilder("[");
+        var jsonBytes = 2; // Both array brackets, even before the first item.
         var effectiveMaxJsonBytes = maxJsonBytes <= 0 ? int.MaxValue : maxJsonBytes;
 
         for (var index = 0; index < maxItems; index++)
         {
-            pageItems.Add(apps[safeOffset + index]);
-            var candidateJson = JsonSerializer.Serialize(pageItems, AndroidApiJsonContext.Default.ListAppServiceModel);
-            var candidateBytes = Encoding.UTF8.GetByteCount(candidateJson);
+            var app = apps[safeOffset + index];
+            var itemJson = JsonSerializer.Serialize(app, AndroidApiJsonContext.Default.AppServiceModel);
+            var candidateBytes = jsonBytes + Encoding.UTF8.GetByteCount(itemJson) + (index == 0 ? 0 : 1);
+            // An oversized first item must still advance the page.
+            if (candidateBytes > effectiveMaxJsonBytes && index != 0) break;
 
-            if (candidateBytes > effectiveMaxJsonBytes && pageItems.Count > 1)
-            {
-                pageItems.RemoveAt(pageItems.Count - 1);
-                break;
-            }
-
-            json = candidateJson;
+            if (index != 0) json.Append(',');
+            json.Append(itemJson);
+            pageItems.Add(app);
             jsonBytes = candidateBytes;
-
-            if (candidateBytes > effectiveMaxJsonBytes)
-                break;
-        }
-
-        if (pageItems.Count == 0)
-        {
-            pageItems.Add(apps[safeOffset]);
-            json = JsonSerializer.Serialize(pageItems, AndroidApiJsonContext.Default.ListAppServiceModel);
-            jsonBytes = Encoding.UTF8.GetByteCount(json);
+            if (jsonBytes >= effectiveMaxJsonBytes) break;
         }
 
         var nextOffset = safeOffset + pageItems.Count;
         return new AppInventoryPayloadPage(
             pageItems,
-            json,
+            json.Append(']').ToString(),
             safeOffset,
             nextOffset,
             nextOffset < totalCount,
             totalCount,
             jsonBytes);
-    }
-
-    private static AppInventoryPayloadPage CreateResult(
-        IReadOnlyList<AppServiceModel> apps,
-        int offset,
-        int nextOffset,
-        bool hasMore,
-        int totalCount)
-    {
-        var json = JsonSerializer.Serialize(apps.ToList(), AndroidApiJsonContext.Default.ListAppServiceModel);
-        return new AppInventoryPayloadPage(
-            apps,
-            json,
-            offset,
-            nextOffset,
-            hasMore,
-            totalCount,
-            Encoding.UTF8.GetByteCount(json));
     }
 }
 

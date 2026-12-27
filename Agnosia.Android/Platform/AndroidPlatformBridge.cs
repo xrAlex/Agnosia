@@ -153,11 +153,11 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         var envelope = new AndroidCommandEnvelope(Guid.NewGuid(), AndroidCommandKind.QueryAppPermissions,
             AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.UserBlocking, TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(new AppPermissionsRequest(app.PackageName)));
+            JsonSerializer.Serialize(new AppPermissionsRequest(app.PackageName), CommandJsonContext.Default.AppPermissionsRequest));
         var result = await ServiceRegistry.GetRequiredService<AndroidCommandCenter>()
             .ExecuteAsync(envelope, cancellationToken).ConfigureAwait(false);
         if (!result.Succeeded) throw new InvalidOperationException(result.Message);
-        return JsonSerializer.Deserialize<AppPermissionSnapshot[]>(result.PayloadJson ?? "null")
+        return JsonSerializer.Deserialize(result.PayloadJson ?? "null", CommandJsonContext.Default.AppPermissionSnapshotArray)
             ?? throw new InvalidOperationException("Android не вернул состояния разрешений.");
     }
 

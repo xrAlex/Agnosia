@@ -76,8 +76,8 @@ internal static class AndroidWorkProfileAppCandidates
             return [];
         }
 
-        var candidates = names.OrderBy(static name => name, StringComparer.Ordinal).ToArray();
-        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(candidates).Length;
+        var candidates = names.Order(StringComparer.Ordinal).ToArray();
+        var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(candidates, CommandJsonContext.Default.StringArray).Length;
         if (payloadBytes > MaxCandidateJsonBytes)
         {
             Log.Warn(LogTag,

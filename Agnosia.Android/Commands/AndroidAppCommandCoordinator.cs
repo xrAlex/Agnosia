@@ -195,7 +195,7 @@ internal sealed partial class AndroidAppCommandCoordinator(
             AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.UserBlocking,
             TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(new PackageStateQuery(app.PackageName)));
+            JsonSerializer.Serialize(new PackageStateQuery(app.PackageName), CommandJsonContext.Default.PackageStateQuery));
         var result = await commandCenter.ExecuteAsync(envelope, cancellationToken).ConfigureAwait(false);
 
         return PackageStateResultInterpreter.Interpret(

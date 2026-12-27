@@ -1,6 +1,7 @@
 using Agnosia.Android.Api.Platform;
 using Agnosia.Models;
 using Agnosia.Android.Api.Serialization;
+using System.Text;
 using System.Text.Json;
 using Xunit;
 
@@ -27,6 +28,44 @@ public sealed class AppInventoryPayloadPagerTests
         Assert.Single(result.PermissionRiskFindings);
         Assert.Equal(model.PermissionRiskUnavailableChecks, result.PermissionRiskUnavailableChecks);
     }
+
+    [Fact]
+    public void CreatePage_counts_escaped_json_and_separators_at_the_exact_byte_limit()
+    {
+        var apps = new[] { Model(0, "skip"), Model(1, "Карта \"🌎\""), Model(2, "a\\b\nc"), Model(3, "next") };
+        var expected = JsonSerializer.Serialize([apps[1], apps[2]], AndroidApiJsonContext.Default.ListAppServiceModel);
+        var budget = Encoding.UTF8.GetByteCount(expected);
+
+        var page = AppInventoryPayloadPager.CreatePage(apps, 1, 0, budget);
+        Assert.Equal(expected, page.Json);
+        Assert.Equal(budget, page.JsonUtf8Bytes);
+        Assert.Equal(apps[1..3], page.Apps);
+        Assert.Equal(3, page.NextOffset);
+        Assert.True(page.HasMore);
+
+        var smaller = AppInventoryPayloadPager.CreatePage(apps, 1, 0, budget - 1);
+        Assert.Same(apps[1], Assert.Single(smaller.Apps));
+        Assert.Equal(2, smaller.NextOffset);
+        Assert.Equal(JsonSerializer.Serialize([apps[1]], AndroidApiJsonContext.Default.ListAppServiceModel), smaller.Json);
+        Assert.Equal(Encoding.UTF8.GetByteCount(smaller.Json), smaller.JsonUtf8Bytes);
+    }
+
+    [Fact]
+    public void CreatePage_preserves_the_wire_format_with_independent_item_and_byte_limits()
+    {
+        var apps = Enumerable.Range(0, 12).Select(index => Model(index, "тест")).ToList();
+        var first = AppInventoryPayloadPager.CreatePage(apps, -1, 3, 0);
+        Assert.Equal(JsonSerializer.Serialize(apps[..3], AndroidApiJsonContext.Default.ListAppServiceModel), first.Json);
+        Assert.Equal(0, first.Offset);
+        Assert.Equal(3, first.NextOffset);
+        Assert.True(first.HasMore);
+
+        var rest = AppInventoryPayloadPager.CreatePage(apps, first.NextOffset, -1, -1);
+        Assert.Equal(JsonSerializer.Serialize(apps[3..], AndroidApiJsonContext.Default.ListAppServiceModel), rest.Json);
+        Assert.Equal(apps.Count, rest.NextOffset);
+        Assert.False(rest.HasMore);
+    }
+
     // Проверяет, что helper дробит inventory на страницы с монотонным nextOffset.
     [Fact]
     public void CreatePage_returns_all_items_without_duplicates_across_pages()
@@ -80,6 +119,8 @@ public sealed class AppInventoryPayloadPagerTests
     {
         var empty = AppInventoryPayloadPager.CreatePage([], 0, 10, 512);
         Assert.Empty(empty.Apps);
+        Assert.Equal("[]", empty.Json);
+        Assert.Equal(2, empty.JsonUtf8Bytes);
         Assert.Equal(0, empty.Offset);
         Assert.Equal(0, empty.NextOffset);
         Assert.False(empty.HasMore);

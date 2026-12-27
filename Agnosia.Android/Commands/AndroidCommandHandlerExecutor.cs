@@ -1,12 +1,14 @@
+using System.Collections.Frozen;
+
 namespace Agnosia.Android.Commands;
 
 internal sealed class AndroidCommandHandlerExecutor
 {
-    private readonly IReadOnlyDictionary<AndroidCommandKind, IAndroidCommandHandler> _handlers;
+    private readonly FrozenDictionary<AndroidCommandKind, IAndroidCommandHandler> _handlers;
 
     public AndroidCommandHandlerExecutor(IEnumerable<IAndroidCommandHandler> handlers)
     {
-        _handlers = handlers.ToDictionary(handler => handler.Kind);
+        _handlers = handlers.ToFrozenDictionary(static handler => handler.Kind);
     }
 
     public Task<AndroidCommandResultEnvelope> ExecuteAsync(

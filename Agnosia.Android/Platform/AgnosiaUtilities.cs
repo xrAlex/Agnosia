@@ -293,9 +293,9 @@ public static class AgnosiaUtilities
     {
         var duplicateActions = ParentToManagedActions
             .Concat(ManagedToParentActions)
-            .GroupBy(action => action, StringComparer.Ordinal)
-            .Where(group => group.Count() > 1)
-            .Select(group => group.Key)
+            .CountBy(static action => action, StringComparer.Ordinal)
+            .Where(static pair => pair.Value > 1)
+            .Select(static pair => pair.Key)
             .ToArray();
         if (duplicateActions.Length > 0)
             throw new InvalidOperationException(

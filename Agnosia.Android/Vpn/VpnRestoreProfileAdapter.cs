@@ -56,7 +56,7 @@ internal sealed class VpnRestoreProfileAdapter(Func<IAndroidActivityHost> getAct
             AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.Background,
             CommandTimeout,
-            JsonSerializer.Serialize(new PackageStateQuery(owner.PackageName, confirmedLaunchId)));
+            JsonSerializer.Serialize(new PackageStateQuery(owner.PackageName, confirmedLaunchId), CommandJsonContext.Default.PackageStateQuery));
         var gateway = new AndroidActivityCommandGateway(getActivityHost);
         var transport = new ActivityCommandTransport(gateway);
         var result = await transport.ExecuteAsync(envelope, cancellationToken).ConfigureAwait(false);

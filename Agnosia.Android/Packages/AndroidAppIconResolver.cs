@@ -283,7 +283,9 @@ internal static class AndroidAppIconResolver
 
     private static string GetIconCacheKey(string packageName, PackageIdentity identity)
     {
-        var packageHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(packageName)))[..16];
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(Encoding.UTF8.GetBytes(packageName), hash);
+        var packageHash = Convert.ToHexString(hash[..8]);
         return $"{packageHash}.{identity.VersionCode}";
     }
 

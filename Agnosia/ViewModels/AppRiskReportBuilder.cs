@@ -167,10 +167,12 @@ public static class AppRiskReportBuilder
             return Meanings[id].Action;
         }
 
-        private void RequireUnderlyingAccess(string condition, params string[] underlying)
+        private void RequireUnderlyingAccess(string condition, params ReadOnlySpan<string> underlying)
         {
-            if (_access.ContainsKey(condition) && !underlying.Any(id => _access.TryGetValue(id, out var state) && state == Access.Available))
-                _access[condition] = Access.Requested;
+            if (!_access.ContainsKey(condition)) return;
+            foreach (var id in underlying)
+                if (_access.TryGetValue(id, out var state) && state == Access.Available) return;
+            _access[condition] = Access.Requested;
         }
 
         private void RequireHealthDataAccess()

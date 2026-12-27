@@ -93,7 +93,7 @@ public static class AndroidProfileCommandGateway
             AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.Background,
             TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(request));
+            JsonSerializer.Serialize(request, CommandJsonContext.Default.QueryAppIconRequest));
         var result = await ServiceRegistry.GetRequiredService<AndroidCommandCenter>()
             .ExecuteAsync(envelope, cancellationToken)
             .ConfigureAwait(false);
@@ -103,9 +103,8 @@ public static class AndroidProfileCommandGateway
             return null;
         }
 
-        var response = DeserializeCommandPayload<QueryAppIconResponse>(
-            result.PayloadJson,
-            $"work app icon for {app.PackageName}");
+        var response = AndroidProfileCommandJson.Deserialize(
+            result.PayloadJson, CommandJsonContext.Default.QueryAppIconResponse, $"work app icon for {app.PackageName}");
         return response?.IconPng;
     }
 
@@ -164,7 +163,7 @@ public static class AndroidProfileCommandGateway
             AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.Background,
             TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(request));
+            JsonSerializer.Serialize(request, CommandJsonContext.Default.QueryAppIconsRequest));
         var result = await ServiceRegistry.GetRequiredService<AndroidCommandCenter>()
             .ExecuteAsync(envelope, cancellationToken)
             .ConfigureAwait(false);
@@ -174,9 +173,8 @@ public static class AndroidProfileCommandGateway
             return icons;
         }
 
-        var response = DeserializeCommandPayload<QueryAppIconsResponse>(
-                result.PayloadJson,
-                "work app icons")
+        var response = AndroidProfileCommandJson.Deserialize(
+                result.PayloadJson, CommandJsonContext.Default.QueryAppIconsResponse, "work app icons")
             ?? new QueryAppIconsResponse(new Dictionary<string, byte[]?>(StringComparer.Ordinal));
         if (response.Icons is null) return icons;
 
@@ -185,21 +183,6 @@ public static class AndroidProfileCommandGateway
                 icons[new AppItemKey(ProfileKind.Work, packageName)] = iconPng;
 
         return icons;
-    }
-
-    private static T? DeserializeCommandPayload<T>(string? payloadJson, string description)
-    {
-        if (string.IsNullOrWhiteSpace(payloadJson)) return default;
-
-        try
-        {
-            return JsonSerializer.Deserialize<T>(payloadJson);
-        }
-        catch (JsonException exception)
-        {
-            Log.Warn(LogTag, $"Failed to deserialize {description}: {exception.Message}");
-            return default;
-        }
     }
 
     internal static async Task<IReadOnlyList<string>> QueryWorkCrossProfilePackagesAsync(
@@ -235,9 +218,7 @@ public static class AndroidProfileCommandGateway
         }
 
         var logsJson = ReadPayloadString(result.PayloadJson, AndroidCommandContract.ResultLogsJson);
-        return AndroidProfileCommandJson.DeserializeAppLogEntriesResult(
-            logsJson,
-            "work logs") ?? [];
+        return AndroidProfileCommandJson.Deserialize(logsJson, AndroidApiJsonContext.Default.ListAppLogEntry, "work logs") ?? [];
     }
 
     internal static async Task<WorkProfilePermissionQueryResult> QueryWorkPermissionsAsync(
@@ -357,14 +338,20 @@ public static class AndroidProfileCommandGateway
         var envelope = new AndroidCommandEnvelope(Guid.NewGuid(),
             hidden ? AndroidCommandKind.FreezePackage : AndroidCommandKind.UnfreezePackage,
             AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive, AndroidCommandPriority.Mutation,
-            TimeSpan.FromSeconds(30), JsonSerializer.Serialize(new SetPackageHiddenRequest(packageName)));
+            TimeSpan.FromSeconds(30),
+            JsonSerializer.Serialize(new SetPackageHiddenRequest(packageName), CommandJsonContext.Default.SetPackageHiddenRequest));
         var center = ServiceRegistry.GetRequiredService<AndroidCommandCenter>();
         var result = await center.ExecuteAsync(envelope, cancellationToken).ConfigureAwait(false);
         if (result.ErrorCode == "outcome_unknown" && !cancellationToken.IsCancellationRequested)
         {
             // Read behind the work-side session gate; never repeat an uncertain mutation.
-            var query = envelope with { CorrelationId = Guid.NewGuid(), Kind = AndroidCommandKind.QueryPackageState,
-                Priority = AndroidCommandPriority.UserBlocking, PayloadJson = JsonSerializer.Serialize(new PackageStateQuery(packageName)) };
+            var query = envelope with
+            {
+                CorrelationId = Guid.NewGuid(),
+                Kind = AndroidCommandKind.QueryPackageState,
+                Priority = AndroidCommandPriority.UserBlocking,
+                PayloadJson = JsonSerializer.Serialize(new PackageStateQuery(packageName), CommandJsonContext.Default.PackageStateQuery)
+            };
             var state = await center.ExecuteAsync(query, cancellationToken).ConfigureAwait(false);
             if (PackageStateResultInterpreter.ReadSnapshot(state, packageName).ConfirmsManualVisibility(hidden))
                 return (OperationResult.Success(successMessage), null);
@@ -489,7 +476,8 @@ public static class AndroidProfileCommandGateway
             AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.Mutation,
             TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(new { Name = name, Boolean = value }));
+            JsonSerializer.Serialize(new SynchronizePreferenceRequest(name, value),
+                CommandJsonContext.Default.SynchronizePreferenceRequest));
         var result = await ServiceRegistry.GetRequiredService<AndroidCommandCenter>()
             .ExecuteAsync(envelope, cancellationToken).ConfigureAwait(false);
         return result.Succeeded

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using Agnosia.Android.Commands.Handlers;
 using Android.Content;
 using Android.OS;
@@ -59,11 +60,11 @@ public sealed partial class DummyActivity
                 intent?.GetIntExtra(AndroidCommandContract.ExtraQueryLimit, DefaultQueryAppsPageLimit) ??
                 DefaultQueryAppsPageLimit,
                 intent?.GetIntExtra(AndroidCommandContract.ExtraQueryMaxJsonBytes, DefaultQueryAppsMaxJsonBytes) ??
-                DefaultQueryAppsMaxJsonBytes)),
+                DefaultQueryAppsMaxJsonBytes), CommandJsonContext.Default.QueryAppsRequest),
             AndroidCommandKind.QueryAppIcon => JsonSerializer.Serialize(new QueryAppIconRequest(
-                intent?.GetStringExtra(AndroidCommandContract.ExtraPackage))),
+                intent?.GetStringExtra(AndroidCommandContract.ExtraPackage)), CommandJsonContext.Default.QueryAppIconRequest),
             AndroidCommandKind.QueryAppIcons => JsonSerializer.Serialize(new QueryAppIconsRequest(
-                intent?.GetStringArrayExtra(AndroidCommandContract.ExtraPackages) ?? [])),
+                intent?.GetStringArrayExtra(AndroidCommandContract.ExtraPackages) ?? []), CommandJsonContext.Default.QueryAppIconsRequest),
             _ => null
         };
     }
@@ -89,7 +90,7 @@ public sealed partial class DummyActivity
                 PutStringPayload(result, payloadJson, AndroidCommandContract.ResultAppVersionName);
                 break;
             case AndroidCommandKind.QueryApps:
-                if (DeserializePayload<QueryAppsResponse>(payloadJson) is { } appsResponse)
+                if (DeserializePayload(CommandJsonContext.Default.QueryAppsResponse, payloadJson) is { } appsResponse)
                 {
                     var appsResult = CreateQueryAppsResult(request ?? result, appsResponse);
                     if (!string.IsNullOrWhiteSpace(payloadJson))
@@ -101,11 +102,11 @@ public sealed partial class DummyActivity
 
                 break;
             case AndroidCommandKind.QueryAppIcon:
-                if (DeserializePayload<QueryAppIconResponse>(payloadJson) is { IconPng: { Length: > 0 } iconPng })
+                if (DeserializePayload(CommandJsonContext.Default.QueryAppIconResponse, payloadJson) is { IconPng: { Length: > 0 } iconPng })
                     result.PutExtra(AndroidCommandContract.ResultIconPng, iconPng);
                 break;
             case AndroidCommandKind.QueryAppIcons:
-                if (DeserializePayload<QueryAppIconsResponse>(payloadJson) is { Icons: { } icons })
+                if (DeserializePayload(CommandJsonContext.Default.QueryAppIconsResponse, payloadJson) is { Icons: { } icons })
                     result.PutExtra(AndroidCommandContract.ResultIconsBundle, CreateIconsBundle(icons));
                 break;
             case AndroidCommandKind.QueryLogs:
@@ -253,13 +254,13 @@ public sealed partial class DummyActivity
         AndroidQueryCache.Shared.ClearAppInventoryQueries();
     }
 
-    private static T? DeserializePayload<T>(string? payloadJson)
+    private static T? DeserializePayload<T>(JsonTypeInfo<T> typeInfo, string? payloadJson)
     {
         if (string.IsNullOrWhiteSpace(payloadJson)) return default;
 
         try
         {
-            return JsonSerializer.Deserialize<T>(payloadJson);
+            return JsonSerializer.Deserialize(payloadJson, typeInfo);
         }
         catch (JsonException exception)
         {

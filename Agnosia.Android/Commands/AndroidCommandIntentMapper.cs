@@ -238,7 +238,7 @@ internal static class AndroidCommandIntentMapper
         AddStringIfPresent(values, intent, AndroidCommandContract.ResultLaunchJson);
         AddBooleanIfPresent(values, intent, AndroidCommandContract.ResultToggleSuccess);
 
-        return SerializeObject(values);
+        return JsonSerializer.Serialize(values, CommandJsonContext.Default.DictionaryStringObject);
     }
 
     private static void AddStringIfPresent(Dictionary<string, object?> values, Intent intent, string extraName)
@@ -267,13 +267,13 @@ internal static class AndroidCommandIntentMapper
         return bytes is { Length: > 0 } ? Convert.ToBase64String(bytes) : null;
     }
 
-    private static void PutString(JsonElement root, Intent intent, string extraName, params string[] aliases)
+    private static void PutString(JsonElement root, Intent intent, string extraName, params ReadOnlySpan<string> aliases)
     {
         if (TryGetProperty(root, extraName, aliases, out var property) && property.ValueKind == JsonValueKind.String)
             intent.PutExtra(extraName, property.GetString());
     }
 
-    private static void PutStringArray(JsonElement root, Intent intent, string extraName, params string[] aliases)
+    private static void PutStringArray(JsonElement root, Intent intent, string extraName, params ReadOnlySpan<string> aliases)
     {
         if (!TryGetProperty(root, extraName, aliases, out var property) || property.ValueKind != JsonValueKind.Array)
             return;
@@ -287,14 +287,14 @@ internal static class AndroidCommandIntentMapper
         intent.PutExtra(extraName, values);
     }
 
-    private static void PutBoolean(JsonElement root, Intent intent, string extraName, params string[] aliases)
+    private static void PutBoolean(JsonElement root, Intent intent, string extraName, params ReadOnlySpan<string> aliases)
     {
         if (TryGetProperty(root, extraName, aliases, out var property)
             && property.ValueKind is JsonValueKind.True or JsonValueKind.False)
             intent.PutExtra(extraName, property.GetBoolean());
     }
 
-    private static void PutInt(JsonElement root, Intent intent, string extraName, params string[] aliases)
+    private static void PutInt(JsonElement root, Intent intent, string extraName, params ReadOnlySpan<string> aliases)
     {
         if (TryGetProperty(root, extraName, aliases, out var property) && property.TryGetInt32(out var value))
             intent.PutExtra(extraName, value);
@@ -303,7 +303,7 @@ internal static class AndroidCommandIntentMapper
     private static bool TryGetProperty(
         JsonElement root,
         string extraName,
-        string[] aliases,
+        ReadOnlySpan<string> aliases,
         out JsonElement property)
     {
         if (root.TryGetProperty(extraName, out property)) return true;
@@ -327,10 +327,5 @@ internal static class AndroidCommandIntentMapper
             : Guid.TryParse(correlationId, out var parsedId) && parsedId != Guid.Empty ? parsedId
             : throw new InvalidOperationException("Outgoing command correlation ID is invalid.");
         return (id, kind);
-    }
-
-    private static string SerializeObject<T>(T value)
-    {
-        return JsonSerializer.Serialize(value);
     }
 }

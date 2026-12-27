@@ -61,8 +61,7 @@ public static class AuthenticationUtility
     {
         var keyBytes = Convert.FromHexString(hexKey);
         var payloadBytes = Encoding.UTF8.GetBytes(payload);
-        using var hmac = new HMACSHA256(keyBytes);
-        return Convert.ToHexString(hmac.ComputeHash(payloadBytes));
+        return Convert.ToHexString(HMACSHA256.HashData(keyBytes, payloadBytes));
     }
 
     private static bool IsFreshTimestamp(long timestamp)
@@ -200,8 +199,8 @@ public static class AuthenticationUtility
         if (keys is null) return payload.ToString();
 
         foreach (var key in keys
-                     .Where(static key => IsSignedExtra(key))
-                     .OrderBy(static key => key, StringComparer.Ordinal))
+                     .Where(IsSignedExtra)
+                     .Order(StringComparer.Ordinal))
             payload.Append(key).Append('=').Append(EncodeExtraValue(extras, key)).Append('\n');
 
         return payload.ToString();

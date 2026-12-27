@@ -11,6 +11,11 @@ public sealed class DirectProfileProvisioningStateTests
     [InlineData("1|0|0|12|19|VerifyingConnection", true)]
     [InlineData("1|0|0|12|19|AwaitingReboot|7", true)]
     [InlineData("1|0|0|12|19|Complete", false)]
+    [InlineData("1|0|0|12|19|Complete|0", false)]
+    [InlineData("1|0|0|12|19|Complete|", true)]
+    [InlineData("1|0|0|12|19|Complete|5|extra", true)]
+    [InlineData("1|0|0|12|19|Complete|5||", true)]
+    [InlineData("1|0|0|12|19|Complete|-1", true)]
     [InlineData("corrupted", true)]
     [InlineData(null, false)]
     public void Pending_or_corrupt_journal_blocks_readiness_until_policies_and_connection_are_confirmed(string? encoded, bool expected)

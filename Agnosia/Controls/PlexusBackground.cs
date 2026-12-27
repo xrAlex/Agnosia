@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -48,12 +49,11 @@ public sealed class PlexusBackground : Control
 
     private readonly DispatcherTimer _animationTimer;
     private readonly List<PlexusNode> _nodes = [];
-    private readonly Random _random = new();
     private RenderBrushCacheKey? _renderBrushCacheKey;
     private Pen? _linePen;
     private IBrush? _glowRenderBrush;
     private IBrush? _nodeRenderBrush;
-    private DateTime _lastFrameUtc;
+    private long _lastFrameTimestamp;
     private Size _surfaceSize;
     private bool _isAttached;
 
@@ -84,7 +84,7 @@ public sealed class PlexusBackground : Control
         {
             _isAttached = true;
             Agnosia.Infrastructure.UiAnimationState.Changed += UpdateTimerState;
-            _lastFrameUtc = DateTime.UtcNow;
+            _lastFrameTimestamp = Stopwatch.GetTimestamp();
             EnsureNodes(_nodes.Count == 0);
             UpdateTimerState();
         };
@@ -260,9 +260,9 @@ public sealed class PlexusBackground : Control
 
         if (_nodes.Count == 0 || Bounds.Width <= 1 || Bounds.Height <= 1) return;
 
-        var currentFrameUtc = DateTime.UtcNow;
-        var elapsedSeconds = Math.Clamp((currentFrameUtc - _lastFrameUtc).TotalSeconds, 0.01, 0.05);
-        _lastFrameUtc = currentFrameUtc;
+        var now = Stopwatch.GetTimestamp();
+        var elapsedSeconds = Math.Clamp(Stopwatch.GetElapsedTime(_lastFrameTimestamp, now).TotalSeconds, 0.01, 0.05);
+        _lastFrameTimestamp = now;
 
         var width = Bounds.Width;
         var height = Bounds.Height;
@@ -298,7 +298,7 @@ public sealed class PlexusBackground : Control
         }
 
         if (_animationTimer.IsEnabled) return;
-        _lastFrameUtc = DateTime.UtcNow;
+        _lastFrameTimestamp = Stopwatch.GetTimestamp();
         _animationTimer.Start();
     }
 
@@ -334,20 +334,22 @@ public sealed class PlexusBackground : Control
         _nodes.Clear();
         _surfaceSize = Bounds.Size;
 
+        var random = Random.Shared;
         for (var index = 0; index < particleCount; index++)
         {
-            var angle = _random.NextDouble() * Math.Tau;
-            var speed = MinimumParticleSpeed + _random.NextDouble() * (MaximumParticleSpeed - MinimumParticleSpeed);
+            var angle = random.NextDouble() * Math.Tau;
+            var speed = MinimumParticleSpeed + random.NextDouble() * (MaximumParticleSpeed - MinimumParticleSpeed);
+            var (sin, cos) = Math.SinCos(angle);
             _nodes.Add(new PlexusNode
             {
-                Position = new Point(_random.NextDouble() * Bounds.Width, _random.NextDouble() * Bounds.Height),
-                Velocity = new Vector(Math.Cos(angle) * speed, Math.Sin(angle) * speed),
-                Phase = _random.NextDouble() * Math.Tau,
-                PulseSpeed = 0.7 + _random.NextDouble() * 0.9
+                Position = new Point(random.NextDouble() * Bounds.Width, random.NextDouble() * Bounds.Height),
+                Velocity = new Vector(cos * speed, sin * speed),
+                Phase = random.NextDouble() * Math.Tau,
+                PulseSpeed = 0.7 + random.NextDouble() * 0.9
             });
         }
 
-        _lastFrameUtc = DateTime.UtcNow;
+        _lastFrameTimestamp = Stopwatch.GetTimestamp();
         InvalidateVisual();
     }
 

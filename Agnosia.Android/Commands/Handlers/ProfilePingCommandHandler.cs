@@ -1,7 +1,8 @@
+using System.Text.Json.Serialization;
+using Agnosia.Android.Api.Commands;
 #if AGNOSIA_ANDROID
 using System.Diagnostics;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using Agnosia.Android.Receivers;
 using Android.Content.PM;
 #endif
@@ -27,7 +28,7 @@ internal sealed class ProfilePingCommandHandler : IAndroidCommandHandler
             true,
             isProfileOwner,
             versionCode,
-            versionName));
+            versionName), CommandJsonContext.Default.ProfilePingPayload);
 
         stopwatch.Stop();
         return Task.FromResult(AndroidCommandResultEnvelope.Success(
@@ -65,15 +66,11 @@ internal sealed class ProfilePingCommandHandler : IAndroidCommandHandler
             return (0, null);
         }
     }
-
-    private sealed record ProfilePingPayload(
-        [property: JsonPropertyName(AndroidCommandContract.ResultProfileOwnerCheckPerformed)]
-        bool ProfileOwnerCheckPerformed,
-        [property: JsonPropertyName(AndroidCommandContract.ResultIsProfileOwner)]
-        bool IsProfileOwner,
-        [property: JsonPropertyName(AndroidCommandContract.ResultAppVersionCode)]
-        long AppVersionCode,
-        [property: JsonPropertyName(AndroidCommandContract.ResultAppVersionName)]
-        string? AppVersionName);
 #endif
 }
+
+internal sealed record ProfilePingPayload(
+    [property: JsonPropertyName(AndroidCommandContract.ResultProfileOwnerCheckPerformed)] bool ProfileOwnerCheckPerformed,
+    [property: JsonPropertyName(AndroidCommandContract.ResultIsProfileOwner)] bool IsProfileOwner,
+    [property: JsonPropertyName(AndroidCommandContract.ResultAppVersionCode)] long AppVersionCode,
+    [property: JsonPropertyName(AndroidCommandContract.ResultAppVersionName)] string? AppVersionName);
