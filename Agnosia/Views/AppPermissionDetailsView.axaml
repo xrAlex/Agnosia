@@ -61,18 +61,28 @@
                                     <TextBlock Classes="app-dialog-setting-caption" Text="{Binding RestrictionReason}"
                                                IsVisible="{Binding ShowRestriction}" TextWrapping="Wrap" />
                                     <WrapPanel Orientation="Horizontal">
-                                        <Button Classes="compact-action" Margin="0,0,8,8"
-                                                AutomationProperties.Name="{Binding ActionAutomationName}"
-                                                IsVisible="{Binding CanChangePolicy}"
-                                                Command="{Binding ChangePolicyCommand}" CommandParameter="{Binding}">
-                                            <TextBlock Classes="button-label" Text="{Binding ActionText}" />
-                                        </Button>
-                                        <Button Classes="compact-action" Margin="0,0,0,8"
-                                                AutomationProperties.Name="{Binding RevokeAutomationName}"
-                                                IsVisible="{Binding CanRevoke}"
-                                                Command="{Binding RevokeCommand}" CommandParameter="{Binding}">
-                                            <TextBlock Classes="button-label" Text="Отозвать" />
-                                        </Button>
+                                        <TemplatedControl IsVisible="{Binding CanChangePolicy}">
+                                            <TemplatedControl.Template>
+                                                <ControlTemplate>
+                                                    <Button Classes="compact-action" Margin="0,0,8,8"
+                                                            AutomationProperties.Name="{Binding ActionAutomationName}"
+                                                            Command="{Binding ChangePolicyCommand}" CommandParameter="{Binding}">
+                                                        <TextBlock Classes="button-label" Text="{Binding ActionText}" />
+                                                    </Button>
+                                                </ControlTemplate>
+                                            </TemplatedControl.Template>
+                                        </TemplatedControl>
+                                        <TemplatedControl IsVisible="{Binding CanRevoke}">
+                                            <TemplatedControl.Template>
+                                                <ControlTemplate>
+                                                    <Button Classes="compact-action" Margin="0,0,0,8"
+                                                            AutomationProperties.Name="{Binding RevokeAutomationName}"
+                                                            Command="{Binding RevokeCommand}" CommandParameter="{Binding}">
+                                                        <TextBlock Classes="button-label" Text="Отозвать" />
+                                                    </Button>
+                                                </ControlTemplate>
+                                            </TemplatedControl.Template>
+                                        </TemplatedControl>
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
