@@ -1,3 +1,4 @@
+using System.Windows.Input;
 using Agnosia.Models;
 using Agnosia.Unit.TestDoubles;
 using Agnosia.Unit.TestSupport;
@@ -8,6 +9,68 @@ namespace Agnosia.Unit.ViewModels;
 
 public sealed class AppItemViewModelTests
 {
+    [Theory]
+    [InlineData(ProfileKind.Personal)]
+    [InlineData(ProfileKind.Work)]
+    public void Catalog_updates_notify_commands_when_their_availability_changes(ProfileKind profile)
+    {
+        using var app = CreateApp(TestSnapshots.App(profile));
+        ICommand[] commands =
+        [
+            app.CloneCommand, app.MoveToWorkCommand, app.UninstallCommand, app.ToggleFrozenCommand,
+            app.ForceFreezeCommand, app.CreateShortcutCommand, app.LaunchCommand,
+            app.ToggleInteractionAccessCommand, app.ToggleInternetAccessCommand, app.RevokeRuntimePermissionsCommand
+        ];
+        var notified = new HashSet<ICommand>();
+        foreach (var command in commands)
+            command.CanExecuteChanged += (_, _) => notified.Add(command);
+
+        app.ApplySnapshot(app.Snapshot with { IsHidden = true, Label = "Updated", InteractionAllowed = true });
+        Assert.Empty(notified);
+
+        void ApplyAndCheck(AppSnapshot snapshot)
+        {
+            var before = commands.Select(command => command.CanExecute(null)).ToArray();
+            notified.Clear();
+            app.ApplySnapshot(snapshot);
+            for (var i = 0; i < commands.Length; ++i)
+                if (before[i] != commands[i].CanExecute(null))
+                    Assert.Contains(commands[i], notified);
+        }
+
+        ApplyAndCheck(app.Snapshot with { RuntimePermissions = ["android.permission.CAMERA"] });
+        ApplyAndCheck(app.Snapshot with { IsSystem = true, CanLaunch = false });
+        ApplyAndCheck(app.Snapshot with { IsSystem = false, CanLaunch = true });
+        ApplyAndCheck(app.Snapshot with { RuntimePermissions = [] });
+    }
+
+    [Fact]
+    public async Task Permissions_keep_the_filter_and_use_the_current_snapshot_across_catalog_updates()
+    {
+        AppSnapshot? requested = null;
+        var services = new TestPlatformServices
+        {
+            LoadAppPermissionsHandler = (snapshot, _) =>
+            {
+                requested = snapshot;
+                return Task.FromResult<IReadOnlyList<AppPermissionSnapshot>>([]);
+            }
+        };
+        using var app = TestWorkspaceFactory.CreateApp(TestWorkspaceFactory.Create(services), TestSnapshots.App(ProfileKind.Work));
+
+        app.ApplySnapshot(app.Snapshot with { Label = "First update" });
+        var permissions = app.Permissions;
+        permissions.SearchText = "camera";
+        await permissions.RefreshCommand.ExecuteAsync(null);
+        Assert.Same(app.Snapshot, requested);
+
+        app.ApplySnapshot(app.Snapshot with { Label = "Second update" });
+        await app.Permissions.RefreshCommand.ExecuteAsync(null);
+        Assert.Same(permissions, app.Permissions);
+        Assert.Equal("camera", app.Permissions.SearchText);
+        Assert.Same(app.Snapshot, requested);
+    }
+
     [Fact]
     public void Older_inventory_does_not_overwrite_a_more_recent_risk_evaluation()
     {

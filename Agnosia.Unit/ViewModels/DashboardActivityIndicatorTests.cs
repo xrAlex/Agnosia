@@ -24,7 +24,10 @@ public sealed class DashboardActivityIndicatorTests
         var app = workspace.VisibleApps[0];
         workspace.OpenAppControl(app);
 
-        var refresh = app.Permissions.RefreshCommand.ExecuteAsync(null);
+        var permissionModel = app.Permissions;
+        var refresh = permissionModel.RefreshCommand.ExecuteAsync(null);
+        app.ApplySnapshot(app.Snapshot with { Label = "Updated while reading permissions" });
+        Assert.Same(permissionModel, app.Permissions);
         Assert.True(workspace.IsActivityIndicatorActive);
         workspace.CloseAppControl();
         Assert.Null(workspace.SelectedApp);

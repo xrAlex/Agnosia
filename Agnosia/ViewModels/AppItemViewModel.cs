@@ -39,6 +39,7 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
     private string? _manifestPermissionsText;
     private string? _runtimePermissionsText;
     private string[]? _permissionRiskReasons;
+    private AppPermissionsViewModel? _permissions;
     private AppRiskReportViewModel? _riskReport;
     private CancellationTokenSource? _riskRefresh;
 
@@ -61,12 +62,11 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
     {
         _owner = owner;
         Snapshot = snapshot;
-        Permissions = owner.CreateAppPermissions(this);
     }
 
     public AppSnapshot Snapshot { get; private set; }
 
-    public AppPermissionsViewModel Permissions { get; }
+    public AppPermissionsViewModel Permissions => _permissions ??= _owner.CreateAppPermissions(this);
 
     internal async Task RefreshRiskAsync()
     {
@@ -388,6 +388,7 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
             snapshot.PermissionRiskEvaluatedAtUtc is { } incomingTime && incomingTime < currentTime)
             snapshot = snapshot.WithPermissionRiskFrom(previous);
         Snapshot = snapshot;
+        _permissions?.UpdateAppSnapshot(snapshot);
 
         if (!ReferenceEquals(previous.PrivacyReport, snapshot.PrivacyReport)
             || !ReferenceEquals(previous.PermissionRiskFindings, snapshot.PermissionRiskFindings)
@@ -535,7 +536,7 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(ShowSecondaryRow));
         }
 
-        NotifyCommandStateChanged();
+        NotifyCommandStateChanged(previous);
     }
 
     internal void NotifyLockdownModuleStateChanged()
@@ -698,18 +699,24 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void NotifyCommandStateChanged()
+    private void NotifyCommandStateChanged(AppSnapshot previous)
     {
-        CloneCommand.NotifyCanExecuteChanged();
-        MoveToWorkCommand.NotifyCanExecuteChanged();
-        UninstallCommand.NotifyCanExecuteChanged();
-        ToggleFrozenCommand.NotifyCanExecuteChanged();
-        ForceFreezeCommand.NotifyCanExecuteChanged();
-        CreateShortcutCommand.NotifyCanExecuteChanged();
-        LaunchCommand.NotifyCanExecuteChanged();
-        ToggleInteractionAccessCommand.NotifyCanExecuteChanged();
-        ToggleInternetAccessCommand.NotifyCanExecuteChanged();
-        RevokeRuntimePermissionsCommand.NotifyCanExecuteChanged();
+        // Command getters create the commands. Avoid materializing them on routine catalog refreshes.
+        // Profile never changes, so commands depending only on ShowWorkControls need no notification.
+        if (previous.IsSystem != Snapshot.IsSystem)
+        {
+            CloneCommand.NotifyCanExecuteChanged();
+            MoveToWorkCommand.NotifyCanExecuteChanged();
+            UninstallCommand.NotifyCanExecuteChanged();
+            ToggleFrozenCommand.NotifyCanExecuteChanged();
+            ForceFreezeCommand.NotifyCanExecuteChanged();
+            ToggleInternetAccessCommand.NotifyCanExecuteChanged();
+        }
+
+        if (previous.CanLaunch != Snapshot.CanLaunch) LaunchCommand.NotifyCanExecuteChanged();
+        if (AppItemPresentation.CanRevokeRuntimePermissions(previous, previous.RuntimePermissions is { Count: > 0 })
+            != CanRevokeRuntimePermissions)
+            RevokeRuntimePermissionsCommand.NotifyCanExecuteChanged();
     }
 
     private static bool ByteArraysEqual(byte[]? left, byte[]? right)

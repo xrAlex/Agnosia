@@ -9,6 +9,8 @@ public partial class AppPermissionsViewModel(IAppCommandService service, AppSnap
 {
     private IReadOnlyList<AppPermissionRowViewModel>? _visibleItems;
 
+    internal void UpdateAppSnapshot(AppSnapshot snapshot) => app = snapshot;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     [NotifyPropertyChangedFor(nameof(VisibleItems), nameof(HasNoSearchResults), nameof(CountText))]
