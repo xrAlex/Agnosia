@@ -26,6 +26,13 @@
   </a>
 </p>
 
+<p align="center">
+  <a href="https://app.lava.top/xralex?tabId=donate">
+    <img src="https://img.shields.io/badge/Поддержать%20Agnosia-C2255C?style=flat-square&logo=githubsponsors&logoColor=white" alt="Поддержать Agnosia на Lava.top">
+  </a><br>
+  <sub>Agnosia существует только благодаря вашим пожертвованиям. Спасибо за поддержку!</sub>
+</p>
+
 <details>
 <summary><strong>Скриншоты интерфейса</strong></summary>
 
