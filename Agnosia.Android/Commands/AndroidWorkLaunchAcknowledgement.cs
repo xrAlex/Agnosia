@@ -31,7 +31,14 @@ internal static class AndroidWorkLaunchAcknowledgement
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
-            return await waiter.DispatchAndWaitAsync(send, timeout.Token).ConfigureAwait(false);
+            var result = await waiter.DispatchAndWaitAsync(send, timeout.Token).ConfigureAwait(false);
+            if (result.Succeeded)
+            {
+                var direct = intent.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false);
+                Widgets.AppWidgetCatalog.OnStatusChanged(packageName,
+                    direct ? Widgets.WidgetStatus.AndroidManaged : Widgets.WidgetStatus.Isolated, direct ? null : launchId);
+            }
+            return result;
         }
         catch (WorkLaunchUnconfirmedException) when (
             intent.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false))

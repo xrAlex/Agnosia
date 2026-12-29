@@ -22,9 +22,12 @@ public static class AndroidAppIconWarmupQueue
     public static byte[]? TryLoadCachedOrQueue(
         Context context,
         PackageManager packageManager,
-        string packageName)
+        string packageName) => TryLoadCachedOrQueue(context, packageManager, packageName, out _);
+
+    internal static byte[]? TryLoadCachedOrQueue(
+        Context context, PackageManager packageManager, string packageName, out long versionCode)
     {
-        var cachedIcon = AndroidAppInventoryApi.TryLoadCachedAppIconPng(context, packageManager, packageName);
+        var cachedIcon = AndroidAppInventoryApi.TryLoadCachedAppIconPng(context, packageManager, packageName, out versionCode);
         if (cachedIcon is { Length: > 0 }) return cachedIcon;
 
         QueueWarmup(context, packageManager, packageName);

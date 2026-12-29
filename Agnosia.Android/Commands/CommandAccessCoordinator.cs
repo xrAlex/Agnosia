@@ -163,6 +163,12 @@ internal sealed class CommandAccessCoordinator(Context context, LocalStorageMana
             storage.Remove(AccessKey);
             return new(null, "grant_missing");
         }
+        catch (Exception exception) when (exception is RemoteException or IOException or TimeoutException ||
+                                           exception is System.OperationCanceledException && timeout.IsCancellationRequested)
+        {
+            Invalidate("provider_unavailable");
+            return new(null, "provider_unavailable");
+        }
         catch (Exception exception)
         {
             Log.Warn("AgnosiaCommandAccess", $"Provider connection failed: {exception.GetType().Name}.");

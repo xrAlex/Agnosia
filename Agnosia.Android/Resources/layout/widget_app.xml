@@ -1,0 +1,50 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_cell"
+    android:layout_width="0dp"
+    android:layout_height="match_parent"
+    android:layout_weight="1"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:paddingHorizontal="2dp"
+    android:focusable="true"
+    android:background="?android:attr/selectableItemBackgroundBorderless">
+    <FrameLayout
+        android:id="@+id/widget_icon_frame"
+        android:layout_width="48dp"
+        android:layout_height="48dp">
+        <ImageView
+            android:id="@+id/widget_icon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="1dp"
+            android:layout_gravity="center"
+            android:scaleType="fitCenter" />
+        <TextView
+            android:id="@+id/widget_initial"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:textColor="#EDF1F6"
+            android:textSize="25sp"
+            android:visibility="gone" />
+        <ImageView
+            android:id="@+id/widget_badge"
+            android:layout_width="19dp"
+            android:layout_height="19dp"
+            android:layout_gravity="bottom|right"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
+    <TextView
+        android:id="@+id/widget_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:shadowColor="#65000000"
+        android:shadowDy="1"
+        android:shadowRadius="2"
+        android:maxLines="1"
+        android:textColor="#F5F6F8"
+        android:textSize="11sp" />
+</LinearLayout>

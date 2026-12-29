@@ -8,4 +8,6 @@ namespace Agnosia.Android.Serialization;
 [JsonSerializable(typeof(KeyboardAtShutdown))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(IEnumerable<string>))]
+[JsonSerializable(typeof(Widgets.WidgetSnapshot))]
+[JsonSerializable(typeof(Agnosia.Models.WidgetSettings))]
 internal sealed partial class AndroidStorageJsonContext : JsonSerializerContext;

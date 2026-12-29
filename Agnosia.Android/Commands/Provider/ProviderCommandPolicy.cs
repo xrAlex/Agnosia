@@ -10,11 +10,14 @@ internal static class ProviderCommandPolicy
         or AndroidCommandKind.QueryPackageState or AndroidCommandKind.FreezePackage
         or AndroidCommandKind.UnfreezePackage or AndroidCommandKind.ClearLogs
         or AndroidCommandKind.SynchronizePreference
-        or AndroidCommandKind.QueryAppPermissions or AndroidCommandKind.QueryAppRisk;
+        or AndroidCommandKind.QueryAppPermissions or AndroidCommandKind.QueryAppRisk
+        or AndroidCommandKind.QueryWidgetApps or AndroidCommandKind.FreezeIsolatedApps;
 
     public static bool IsMutation(AndroidCommandKind kind) => kind is AndroidCommandKind.FreezePackage
         or AndroidCommandKind.UnfreezePackage or AndroidCommandKind.ClearLogs
-        or AndroidCommandKind.SynchronizePreference;
+        or AndroidCommandKind.SynchronizePreference or AndroidCommandKind.FreezeIsolatedApps;
+
+    public static bool CanRetryDisconnectedRead(AndroidCommandKind kind) => Supports(kind) && !IsMutation(kind);
 
     public static bool CanFallbackToActivity(AndroidCommandKind kind, string? errorCode)
     {

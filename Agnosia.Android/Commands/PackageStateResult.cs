@@ -6,4 +6,6 @@ internal sealed record PackageStateResult(
     bool Hidden,
     string? LaunchId = null,
     bool RecoveryAcknowledged = false,
-    bool? AwaitingHide = null);
+    bool? AwaitingHide = null,
+    bool HidePending = false,
+    bool HideFailed = false);

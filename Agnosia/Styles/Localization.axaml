@@ -34,6 +34,7 @@
     <system:String x:Key="String.Dashboard.Error.ModuleUpdateFailed">Не удалось изменить состояние модуля.</system:String>
     <system:String x:Key="String.Dashboard.Error.WorkProfilePaused">Рабочий профиль на паузе. Включите рабочие приложения в Android и повторите действие.</system:String>
     <system:String x:Key="String.Dashboard.Error.WorkProfileRetry">Действие не выполнено из-за паузы рабочего профиля. Повторите попытку.</system:String>
+    <system:String x:Key="String.Dashboard.Error.WidgetFreezeFailed">Android не подтвердил заморозку. Agnosia повторит попытку. Можно заморозить приложение вручную.</system:String>
     <system:String x:Key="String.Dashboard.Error.DocumentsUiOpenFailed">Не удалось открыть приложение «Файлы».</system:String>
     <system:String x:Key="String.Dashboard.Error.AppDetailsSettingsFailed">Не удалось открыть настройки приложения.</system:String>
     <system:String x:Key="String.Dashboard.Error.GenericOperationFailed">Не удалось выполнить операцию.</system:String>
@@ -97,7 +98,6 @@
     <system:String x:Key="String.App.Action.MoveToWork">Переместить в рабочий</system:String>
     <system:String x:Key="String.App.Action.AgnosiaIsolation">Изоляция Agnosia</system:String>
     <system:String x:Key="String.App.Action.ForceFreeze">Заморозить принудительно</system:String>
-    <system:String x:Key="String.App.Action.CreateShortcut">Создать ярлык</system:String>
     <system:String x:Key="String.App.Action.Uninstall">Удалить</system:String>
     <system:String x:Key="String.App.Action.AllowInteraction">Разрешить обмен</system:String>
     <system:String x:Key="String.App.Action.DisallowInteraction">Обмен включён</system:String>
@@ -111,7 +111,6 @@
     <system:String x:Key="String.App.Status.Restored">Приложение восстановлено в рабочем профиле.</system:String>
     <system:String x:Key="String.App.Status.Hidden">Приложение скрыто в рабочем профиле.</system:String>
     <system:String x:Key="String.App.Status.ForceHidden">Приложение скрыто.</system:String>
-    <system:String x:Key="String.App.Status.ShortcutRequested">Создание ярлыка запрошено.</system:String>
     <system:String x:Key="String.App.Status.Launching">Открываем приложение.</system:String>
     <system:String x:Key="String.App.Status.InteractionDisabled">Межпрофильный обмен отключен.</system:String>
     <system:String x:Key="String.App.Status.InteractionEnabled">Межпрофильный обмен включен.</system:String>

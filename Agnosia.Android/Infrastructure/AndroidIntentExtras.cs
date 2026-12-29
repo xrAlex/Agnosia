@@ -29,6 +29,16 @@ internal static class AndroidIntentExtras
 #pragma warning restore CA1422
     }
 
+    public static PendingIntent? ReadPendingIntent(Bundle? bundle, string key)
+    {
+        if (bundle is null) return null;
+        if (OperatingSystem.IsAndroidVersionAtLeast(33))
+            return bundle.GetParcelable(key, Class.FromType(typeof(PendingIntent))) as PendingIntent;
+#pragma warning disable CA1422
+        return bundle.GetParcelable(key) as PendingIntent;
+#pragma warning restore CA1422
+    }
+
     public static Messenger? ReadFileShuttleCallbackMessenger(Intent? intent)
     {
         if (intent is null) return null;

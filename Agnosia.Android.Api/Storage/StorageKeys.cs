@@ -31,7 +31,6 @@ public static class StorageKeys
     public const string OnboardingCompleted = "onboarding_completed";
     public const string WorkKeyboardAtShutdown = "work_keyboard_at_shutdown";
     public const string LogEntries = "log_entries";
-    public const string HiddenShortcutMetadataPrefix = "hidden_shortcut_metadata:";
     public const string HiddenAppActiveSession = "hidden_app_active_session";
     public const string HaveActiveVpnSession = "have_active_vpn_session";
     public const string VpnRestoreOwnershipState = "vpn_restore_ownership_state";

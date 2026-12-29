@@ -40,6 +40,8 @@ public sealed partial class DummyActivity
 
         try
         {
+            if (_isProfileOwner && action == AgnosiaActions.QueryWidgetApps)
+                Widgets.WidgetProfileSignal.Register(this, Intent?.Extras);
             switch (action)
             {
                 case AgnosiaActions.ConnectCommandProvider:
@@ -53,6 +55,9 @@ public sealed partial class DummyActivity
                     break;
                 case AgnosiaActions.QueryApps:
                     RunCommandCenterAction(AndroidCommandKind.QueryApps, "Android не смог получить список приложений.");
+                    break;
+                case AgnosiaActions.QueryWidgetApps:
+                    RunCommandCenterAction(AndroidCommandKind.QueryWidgetApps, "Не удалось обновить приложения виджета.");
                     break;
                 case AgnosiaActions.QueryAppIcon:
                     RunCommandCenterAction(AndroidCommandKind.QueryAppIcon, "Android не смог получить иконку приложения.");
@@ -108,15 +113,11 @@ public sealed partial class DummyActivity
                 case AgnosiaActions.UninstallPackage:
                     ActionUninstallPackage();
                     break;
-                case AgnosiaActions.PrepareHiddenShortcut:
-                    RunAction(ActionPrepareHiddenShortcutAsync,
-                        "Android не смог подготовить ярлык скрытого приложения.");
-                    break;
-                case AgnosiaActions.CreateHiddenShortcut:
-                    ActionCreateHiddenShortcut();
-                    break;
                 case AgnosiaActions.FreezePackage:
                     RunAction(token => ActionFreezePackageAsync(true, token), "Android не смог скрыть приложение.");
+                    break;
+                case AgnosiaActions.FreezeIsolatedApps:
+                    RunCommandCenterAction(AndroidCommandKind.FreezeIsolatedApps, "Android не смог завершить изолированные приложения.");
                     break;
                 case AgnosiaActions.UnfreezePackage:
                     RunAction(token => ActionFreezePackageAsync(false, token), "Android не смог восстановить приложение.");
@@ -197,7 +198,12 @@ public sealed partial class DummyActivity
             kind,
             targetProfile,
             AndroidCommandInteractivity.NonInteractive,
-            kind == AndroidCommandKind.QueryAppRisk ? AndroidCommandPriority.Background : AndroidCommandPriority.Refresh,
+            kind switch
+            {
+                AndroidCommandKind.FreezeIsolatedApps => AndroidCommandPriority.Mutation,
+                AndroidCommandKind.QueryAppRisk => AndroidCommandPriority.Background,
+                _ => AndroidCommandPriority.Refresh
+            },
             TimeSpan.FromSeconds(30),
             payloadJson);
 

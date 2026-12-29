@@ -9,6 +9,53 @@ public sealed class HiddenAppSessionStoreStateTests
     private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
 
     [Fact]
+    public void Widget_freeze_completes_active_and_replaced_sessions_without_changing_other_retries()
+    {
+        var previous = CreateSession("previous", "com.example.previous") with { ParentCallbackLaunchId = "old" };
+        var active = CreateSession("active", "com.example.active") with { PreviousSession = previous };
+        var temporary = CreateSession("temporary", "com.example.temporary");
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(previous, Now).StartOrReplace(active, Now)
+            .RecordHideFailure(previous.SessionId, Now)
+            .ReservePendingHide(temporary, HiddenAppSessionStoreState.TemporaryPolicyVisibilityReason, Now);
+
+        var prepared = state.PrepareForWidgetFreeze(Now);
+
+        Assert.Null(prepared.ActiveSession);
+        Assert.Equal(3, prepared.PendingHides.Length);
+        var oldHide = Assert.Single(prepared.PendingHides, item => item.Session.SessionId == previous.SessionId);
+        Assert.Equal(HiddenAppSessionStoreState.WidgetFreezeReason, oldHide.Reason);
+        Assert.Equal(1, oldHide.FailedAttempts);
+        Assert.Equal(HiddenAppSessionStoreState.TemporaryPolicyVisibilityReason,
+            Assert.Single(prepared.PendingHides, item => item.Session.SessionId == temporary.SessionId).Reason);
+        var completed = prepared.ConfirmHidden(previous.SessionId, Now);
+        Assert.True(completed.HasCompletedLaunch(previous.PackageName, "old"));
+    }
+
+    [Fact]
+    public void Widget_freeze_recovers_a_previous_session_after_interrupted_reservation()
+    {
+        var previous = CreateSession("previous", "com.example.previous");
+        var active = CreateSession("active", "com.example.active") with { PreviousSession = previous };
+        var state = HiddenAppSessionStoreState.Empty.StartOrReplace(active, Now);
+
+        var prepared = state.PrepareForWidgetFreeze(Now);
+
+        Assert.Null(prepared.ActiveSession);
+        Assert.Equal(2, prepared.PendingHides.Length);
+        Assert.Same(prepared, prepared.PrepareForWidgetFreeze(Now));
+    }
+
+    [Fact]
+    public void Widget_freeze_does_not_restore_a_manually_visible_package()
+    {
+        var session = CreateSession("active", "com.example.visible");
+        var visible = HiddenAppSessionStoreState.Empty.StartOrReplace(session, Now)
+            .CompletePackage(session.PackageName, "isolation_disabled", Now);
+
+        Assert.Empty(visible.PrepareForWidgetFreeze(Now).GetPackagesAwaitingHide());
+    }
+
+    [Fact]
     public void Manual_freeze_completes_active_session_and_preserves_parent_notification()
     {
         var active = CreateSession("active", "com.example.active") with { ParentCallbackLaunchId = "launch" };

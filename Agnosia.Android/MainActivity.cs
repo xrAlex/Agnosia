@@ -35,7 +35,6 @@ public partial class MainActivity : AvaloniaMainActivity, IAndroidActivityHost
     private static int _nextRequestCode = 4100;
     private static bool _startupMitigationsApplied;
     private bool _isResumed;
-    private CommandProfileAvailabilityReceiver? _commandProfileReceiver;
     private bool _pendingDrainScheduled;
     private readonly ActivityResumeRefreshPolicy _activityResumeRefreshPolicy = new();
     private long _lastPublishedMoveAtMilliseconds;
@@ -86,8 +85,11 @@ public partial class MainActivity : AvaloniaMainActivity, IAndroidActivityHost
         ServiceRegistry.GetRequiredService<AndroidPlatformBridge>().AttachActivity(this);
         Current = this;
         // Keep availability notifications active when the user changes transport without restarting.
-        _commandProfileReceiver = CommandProfileAvailabilityReceiver.Register(this, OnProfileAvailabilityChanged);
+        CommandProfileAvailabilityReceiver.EnsureRegistered(this);
+        CommandProfileAvailabilityReceiver.AvailabilityChanged += OnProfileAvailabilityChanged;
         RegisterPackageChanges();
+        // A stopped process misses profile broadcasts. A paused profile won't send an inventory either.
+        _ = Widgets.AppWidgetCatalog.RedrawAsync(ApplicationContext ?? this);
     }
 
     private void StartBackgroundInitialization()
@@ -140,7 +142,8 @@ public partial class MainActivity : AvaloniaMainActivity, IAndroidActivityHost
         Current = this;
         ServiceRegistry.GetRequiredService<AndroidPlatformBridge>().AttachActivity(this);
         if (ProviderTransportOptions.Enabled) _ = PrepareCommandAccessAsync();
-        if (_activityResumeRefreshPolicy.ShouldRefreshDashboardOnResume())
+        if (_activityResumeRefreshPolicy.ShouldRefreshDashboardOnResume() ||
+            ServiceRegistry.GetRequiredService<AndroidPlatformBridge>().HasWidgetNavigation)
             ServiceRegistry.NotifyPrimaryActivityResumed();
         TryRefreshProfile();
         DrainPendingActivityStarts();
@@ -210,12 +213,7 @@ public partial class MainActivity : AvaloniaMainActivity, IAndroidActivityHost
     protected override void OnDestroy()
     {
         UnregisterPackageChanges();
-        if (_commandProfileReceiver is not null)
-        {
-            UnregisterReceiver(_commandProfileReceiver);
-            _commandProfileReceiver.Dispose();
-            _commandProfileReceiver = null;
-        }
+        CommandProfileAvailabilityReceiver.AvailabilityChanged -= OnProfileAvailabilityChanged;
         if (ReferenceEquals(Current, this))
         {
             Current = null;

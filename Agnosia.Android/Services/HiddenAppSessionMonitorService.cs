@@ -39,6 +39,8 @@ public sealed partial class HiddenAppSessionMonitorService : Service
     private static readonly TimeSpan PostLaunchTransientUiGracePeriod = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan UserBackgroundHideDelay = TimeSpan.FromSeconds(10);
 
+    // Accessed only from the two services' lifecycle callbacks on the main thread.
+    private static bool _created;
     private readonly Lock _sync = new();
     private CancellationTokenSource? _monitorCts;
     private CancellationTokenSource? _pendingHideRetryCts;
@@ -104,6 +106,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             state = UpdatePersistedState(current => outcome == HiddenAppHideAttemptResult.Failed
                 ? current.RecordHideFailure(pending.Session.SessionId, DateTimeOffset.UtcNow)
                 : current.ConfirmHidden(pending.Session.SessionId, DateTimeOffset.UtcNow));
+            Widgets.WidgetHideResultReceiver.OnHideAttempt(context, pending, outcome);
             if (outcome != HiddenAppHideAttemptResult.Failed)
             {
                 var launchResult = GetSessionLaunchResult(pending.Session)
@@ -132,12 +135,25 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             "Android не смог продолжить повторное скрытие рабочего приложения.");
     }
 
+    internal static void ResumeIfStopped(Context context)
+    {
+        // Android can recreate the lock service first and cancel the monitor's
+        // queued restart as idle. Don't interfere with a launch already in flight.
+        if (_created || !HiddenAppSessionConcurrency.TryEnterOperation(out var operation)) return;
+        using (operation)
+        {
+            try { ResumeMonitoringOnStartup(context); }
+            catch (Exception ex) { Log.Warn(LogTag, $"Cannot resume session monitoring: {ex.GetType().Name}."); }
+        }
+    }
+
     public override void OnCreate()
     {
         base.OnCreate();
         AgnosiaRuntime.Initialize(this);
         _adminComponent = AgnosiaUtilities.GetAdminComponent(this, typeof(AgnosiaDeviceAdminReceiver));
         TryLoadPersistedState(out _storeState);
+        _created = true;
     }
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)
@@ -182,6 +198,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
 
     public override void OnDestroy()
     {
+        _created = false;
         lock (_sync)
         {
             CancelMonitorLocked();
@@ -271,6 +288,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
 
     private void RestoreState(HiddenAppSessionStoreState state)
     {
+        Widgets.WidgetProfileSignal.Restore(this);
         lock (_sync)
         {
             _storeState = state;
@@ -628,6 +646,7 @@ public sealed partial class HiddenAppSessionMonitorService : Service
             _storeState = updatedState;
         }
 
+        Widgets.WidgetHideResultReceiver.OnHideAttempt(this, pending, outcome);
         if (outcome == HiddenAppHideAttemptResult.Failed)
         {
             StartForegroundServiceNotification(updatedState);

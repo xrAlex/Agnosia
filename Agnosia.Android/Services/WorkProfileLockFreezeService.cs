@@ -37,6 +37,8 @@ public sealed class WorkProfileLockFreezeService : Service
         }
 
         RegisterScreenReceiver();
+        Widgets.WidgetProfileSignal.Restore(this);
+        HiddenAppSessionMonitorService.ResumeIfStopped(this);
     }
 
     public override StartCommandResult OnStartCommand(Intent? intent, StartCommandFlags flags, int startId)

@@ -57,6 +57,7 @@ public sealed class CommandProvider : ContentProvider
                 error ??= "unsupported_command";
             if (AndroidSystemApi.GetUserManager(context)?.IsUserUnlocked != true) error = "profile_unavailable";
             if (error is not null) return Reply(request, false, null, error, "Provider rejected the command.", key);
+            if (kind == AndroidCommandKind.QueryWidgetApps) Widgets.WidgetProfileSignal.Register(context, extras, uid);
             if (!_slots.Wait(0)) return Reply(request, false, null, "provider_busy", "Provider is busy.", key);
             try
             {

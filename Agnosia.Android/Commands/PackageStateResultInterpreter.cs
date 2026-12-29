@@ -9,7 +9,9 @@ internal readonly record struct PackageStateSnapshot(
     bool Hidden,
     string? LaunchId,
     bool RecoveryAcknowledged,
-    bool? AwaitingHide = null)
+    bool? AwaitingHide = null,
+    bool HidePending = false,
+    bool HideFailed = false)
 {
     // A running isolated package is visible until the monitor hides it.
     public bool ConfirmsManualVisibility(bool hidden) =>
@@ -71,7 +73,9 @@ internal static class PackageStateResultInterpreter
             state.Hidden,
             state.LaunchId,
             state.RecoveryAcknowledged,
-            state.AwaitingHide);
+            state.AwaitingHide,
+            state.HidePending,
+            state.HideFailed);
     }
 
     private static PackageStateSnapshot Failure(string message)

@@ -180,8 +180,8 @@
 
                     <Border Classes="surface-card compact">
                         <controls:SectionHeader Icon="{StaticResource IconLaunchGeometry}"
-                                                Title="Создавайте ярлыки для безопасного запуска"
-                                                Description="Ярлык временно откроет рабочее приложение. После использования Agnosia сможет снова его остановить." />
+                                                Title="Добавьте виджет для безопасного запуска"
+                                                Description="Виджет временно откроет рабочее приложение. После использования Agnosia сможет снова его остановить." />
                     </Border>
 
                     <Border Classes="surface-card compact">

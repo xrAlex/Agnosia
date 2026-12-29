@@ -5,19 +5,34 @@ namespace Agnosia.Unit.Android.Commands;
 
 public sealed class AndroidCommandCenterTests
 {
+    [Fact]
+    public async Task Background_widget_state_read_never_falls_back_to_an_activity()
+    {
+        var center = new AndroidCommandCenter(new AndroidCommandScheduler(),
+            [new TestTransport(AndroidCommandTransportKind.Provider, succeeds: false),
+             new TestTransport(AndroidCommandTransportKind.Activity, succeeds: false)],
+            providerEnabled: () => true);
+
+        var state = await WorkProfileLaunchPreflight.ReadPackageStateAsync(
+            center, "example.package", providerOnly: true, CancellationToken.None);
+
+        Assert.False(state.Result.Succeeded);
+        Assert.Equal("Provider failed", state.Result.Message);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Shortcut_query_uses_its_own_activity_fallback_without_replacing_dashboard_host(
+    public async Task Widget_query_uses_its_own_activity_fallback_without_replacing_dashboard_host(
         bool providerAvailable)
     {
         var dashboard = new AndroidCommandCenter(new AndroidCommandScheduler(),
             [new TestTransport(AndroidCommandTransportKind.Provider, providerAvailable),
              new TestTransport(AndroidCommandTransportKind.Activity, succeeds: false)],
             providerEnabled: () => true);
-        var shortcut = dashboard.WithActivityTransport(new TestTransport(AndroidCommandTransportKind.Activity, true));
+        var widget = dashboard.WithActivityTransport(new TestTransport(AndroidCommandTransportKind.Activity, true));
 
-        var result = await shortcut.ExecuteAsync(CreateEnvelope(AndroidCommandKind.QueryPackageState), CancellationToken.None);
+        var result = await widget.ExecuteAsync(CreateEnvelope(AndroidCommandKind.QueryPackageState), CancellationToken.None);
         var dashboardResult = await dashboard.ExecuteAsync(CreateEnvelope(AndroidCommandKind.QueryPackageState), CancellationToken.None);
 
         Assert.True(result.Succeeded);

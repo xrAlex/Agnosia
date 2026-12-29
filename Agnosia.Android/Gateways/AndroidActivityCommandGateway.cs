@@ -199,6 +199,7 @@ internal sealed class AndroidActivityCommandGateway(Func<IAndroidActivityHost> g
                     intent.PutExtra(AndroidCommandContract.ExtraSelectedApkDeadline,
                         SystemClock.ElapsedRealtime() + (long)InstallPackageProfileCommandTimeout.TotalMilliseconds);
                 PrepareAuthenticatedCommand(intent, correlationId, kind);
+                if (kind == AndroidCommandKind.QueryWidgetApps) Widgets.WidgetProfileSignal.Attach(intent);
                 AgnosiaUtilities.TransferIntentToProfile(activity, intent);
                 if (kind is AndroidCommandKind.RequestUsageStatsAccess
                     or AndroidCommandKind.RequestPackageInstallAccess
@@ -223,13 +224,6 @@ internal sealed class AndroidActivityCommandGateway(Func<IAndroidActivityHost> g
 
             intent.SetComponent(new ComponentName(activity, Class.FromType(host.CommandActivityType)));
             PrepareAuthenticatedCommand(intent, correlationId, kind);
-            if (kind == AndroidCommandKind.CreateHiddenShortcut)
-            {
-                var shortcutResult = await Receivers.ActivityCommandResultReceiver.RunAsync(
-                    host, intent, correlationId, kind, cancellationToken).ConfigureAwait(false);
-                return ValidateAuthenticatedResult(shortcutResult, correlationId, kind);
-            }
-
             var localResult = await RunLocalActivityCommandAsync(host, intent, cancellationToken)
                 .ConfigureAwait(false);
             return ValidateAuthenticatedResult(localResult, correlationId, kind);

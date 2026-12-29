@@ -10,6 +10,7 @@ public sealed class AndroidCommandIntentMapperTests
     {
         { nameof(AndroidCommandKind.ProfilePing), AgnosiaActions.ProfilePing },
         { nameof(AndroidCommandKind.QueryApps), AgnosiaActions.QueryApps },
+        { nameof(AndroidCommandKind.QueryWidgetApps), AgnosiaActions.QueryWidgetApps },
         { nameof(AndroidCommandKind.QueryAppIcon), AgnosiaActions.QueryAppIcon },
         { nameof(AndroidCommandKind.QueryAppIcons), AgnosiaActions.QueryAppIcons },
         { nameof(AndroidCommandKind.QueryLogs), AgnosiaActions.QueryLogs },
@@ -20,6 +21,7 @@ public sealed class AndroidCommandIntentMapperTests
         { nameof(AndroidCommandKind.ConfigureWorkKeyboard), "agnosia.action.CONFIGURE_WORK_KEYBOARD" },
         { nameof(AndroidCommandKind.QueryAllFilesAccess), AgnosiaActions.QueryAllFilesAccess },
         { nameof(AndroidCommandKind.QueryPackageState), "agnosia.action.QUERY_PACKAGE_STATE" },
+        { nameof(AndroidCommandKind.FreezeIsolatedApps), AgnosiaActions.FreezeIsolatedApps },
         { nameof(AndroidCommandKind.QueryAppPermissions), AgnosiaActions.QueryAppPermissions },
         { nameof(AndroidCommandKind.QueryAppRisk), AgnosiaActions.QueryAppRisk }
     };

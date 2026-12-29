@@ -208,11 +208,51 @@ public static partial class AndroidAppInventoryApi
         }
     }
 
+    internal static byte[]? TryLoadMatchingWidgetIcon(Context context, PackageManager manager,
+        string packageName, long versionCode, long? workProfileSerial = null)
+    {
+        // A serial is supplied only for the background fallback in the personal profile.
+        // That path must know the installed version before it can reuse shared APK resources.
+        if (workProfileSerial is < 0 || workProfileSerial.HasValue && versionCode <= 0
+            || IsCurrentOrInvalidPackage(context, packageName)) return null;
+        var flags = AndroidSystemApi.GetInstalledApplicationFlags();
+        try
+        {
+            using var info = TryGetPackageInfo(manager, packageName, flags)
+                             ?? (workProfileSerial is null ? TryGetPackageInfo(manager, packageName, 0) : null);
+            var app = info?.ApplicationInfo;
+            if (info is not null && versionCode > 0 && info.LongVersionCode != versionCode) return null;
+            if (app is null && workProfileSerial is { } profileSerial)
+            {
+                // A work-only package may be invisible to the personal PackageManager.
+                // Use only the provisioned profile, never another associated user.
+                if (AndroidSystemApi.GetUserManager(context)?.GetUserForSerialNumber(profileSerial) is not { } work
+                    || context.GetSystemService(Context.LauncherAppsService) is not LauncherApps launcher) return null;
+                app = launcher.GetApplicationInfo(packageName, flags, work);
+                if (app?.SourceDir is not { Length: > 0 } path) return null;
+                using var archive = manager.GetPackageArchiveInfo(path, 0);
+                if (archive?.PackageName != packageName || archive.LongVersionCode != versionCode) return null;
+            }
+            if (app is null || workProfileSerial.HasValue && app.Icon == 0
+                || AndroidWorkProfilePackageClassifier.IsSystemApp(app)) return null;
+            return AndroidAppIconResolver.TryRenderWidgetIcon(context, manager, app, packageName);
+        }
+        catch (Exception exception) when (exception is PackageManager.NameNotFoundException
+                                          or InvalidOperationException || AndroidRecoverableException.IsMatch(exception))
+        {
+            return null;
+        }
+    }
+
     public static byte[]? TryLoadCachedAppIconPng(
         Context context,
         PackageManager packageManager,
-        string packageName)
+        string packageName) => TryLoadCachedAppIconPng(context, packageManager, packageName, out _);
+
+    internal static byte[]? TryLoadCachedAppIconPng(
+        Context context, PackageManager packageManager, string packageName, out long versionCode)
     {
+        versionCode = 0;
         if (IsCurrentOrInvalidPackage(context, packageName)) return null;
 
         try
@@ -221,10 +261,11 @@ public static partial class AndroidAppInventoryApi
                 AndroidSystemApi.GetInstalledApplicationFlags());
             if (app is not null && AndroidWorkProfilePackageClassifier.IsSystemApp(app)) return null;
 
-            return TryGetPackageIdentity(packageManager, packageName, out var identity)
-                   && AndroidAppIconResolver.TryLoadCachedAppIconPng(context, packageName, identity, out var cachedIcon)
-                ? cachedIcon
-                : null;
+            if (!TryGetPackageIdentity(packageManager, packageName, out var identity)
+                || !AndroidAppIconResolver.TryLoadCachedAppIconPng(context, packageName, identity, out var cachedIcon))
+                return null;
+            versionCode = identity.VersionCode;
+            return cachedIcon;
         }
         catch (Exception exception) when (exception is PackageManager.NameNotFoundException
                                               or InvalidOperationException
@@ -329,6 +370,7 @@ public static partial class AndroidAppInventoryApi
         {
             PackageName = packageName,
             Label = packageManager.GetApplicationLabel(app),
+            VersionCode = packageIdentity.VersionCode,
             SourceDirectory = includeApkPaths ? app.SourceDir : null,
             SplitApks = includeApkPaths ? app.SplitSourceDirs?.ToArray() ?? [] : [],
             IsSystem = isSystem,

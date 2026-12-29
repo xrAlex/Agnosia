@@ -233,6 +233,17 @@ public static class AuthenticationUtility
 
         return value switch
         {
+            // Binder handles have no portable byte representation. Bind this optional
+            // callback to its creator, type and immutability, alongside the signed launch ID.
+            PendingIntent { IsBroadcast: true, IsImmutable: true } callback
+                when key is AndroidCommandContract.ExtraWidgetHideFailure or AndroidCommandContract.ExtraWidgetHideConfirmed
+                    or AndroidCommandContract.ExtraWidgetProfileCallback =>
+                new Dictionary<string, object?>
+                {
+                    ["immutableBroadcast"] = true,
+                    ["creatorPackage"] = callback.CreatorPackage,
+                    ["creatorUid"] = callback.CreatorUid
+                },
             String text => text.ToString(),
             Boolean boolean => boolean.BooleanValue(),
             Integer number => number.IntValue(),

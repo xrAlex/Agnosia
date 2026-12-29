@@ -19,5 +19,4 @@ public interface ISettingsPlatformService
 
     Task<OperationResult> OpenDocumentsUiAsync(CancellationToken cancellationToken = default);
 
-    Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default);
 }

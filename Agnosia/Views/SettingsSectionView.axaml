@@ -31,6 +31,19 @@
                         Spacing="12">
 
                 <Border Classes="surface-card compact">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                        <controls:SectionHeader Icon="{StaticResource IconAppsGeometry}"
+                                                Title="Виджеты"
+                                                Description="Приложения рабочего профиля на главном экране" />
+                        <Button Grid.Column="1" Classes="icon-button" VerticalAlignment="Center"
+                                AutomationProperties.Name="Настроить виджеты"
+                                Command="{Binding OpenWidgetSettingsCommand}">
+                            <PathIcon Classes="action-icon" Data="{StaticResource IconLaunchGeometry}" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <Border Classes="surface-card compact">
                     <Grid ColumnDefinitions="*,Auto"
                           ColumnSpacing="14">
                         <controls:SectionHeader Icon="{StaticResource IconCheckGeometry}"

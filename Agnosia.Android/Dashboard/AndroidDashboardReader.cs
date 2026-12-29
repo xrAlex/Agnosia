@@ -131,6 +131,7 @@ internal sealed class AndroidDashboardReader(AndroidActivityCommandGateway comma
         if (!profileSnapshot.IsSupported || !profileSnapshot.HasSetup) return DashboardAppInventorySnapshot.Empty;
 
         var showAllApps = profileSnapshot.Settings.ShowAllApps;
+        var widgetSerial = profileSnapshot.WorkProfileAvailable ? Widgets.WidgetProfile.StoredSerial : -1;
         var personalAppsTask = QueryAppsAsync(ProfileKind.Personal, showAllApps, cancellationToken);
         var workAppsTask = profileSnapshot.WorkProfileAvailable
             ? QueryAppsAsync(ProfileKind.Work, showAllApps, cancellationToken)
@@ -140,6 +141,7 @@ internal sealed class AndroidDashboardReader(AndroidActivityCommandGateway comma
 
         var personalAppsQuery = await personalAppsTask.ConfigureAwait(false);
         var workAppsQuery = await workAppsTask.ConfigureAwait(false);
+        if (widgetSerial >= 0) Widgets.AppWidgetCatalog.OnInventory(widgetSerial, workAppsQuery.Apps);
         var interactionPackages = workAppsQuery.InteractionPackages.ToHashSet(StringComparer.Ordinal);
 
         return new DashboardAppInventorySnapshot(

@@ -5,43 +5,6 @@ namespace Agnosia.Android.Commands;
 
 internal sealed record WorkLaunchAcknowledgement(string LaunchId, string PackageName, bool Succeeded, string Message);
 
-// A replacement shortcut may withdraw a queued launch. Once Android can receive it,
-// only the work profile's acknowledgement or the independent timeout can settle it.
-internal sealed class QueuedWorkLaunch(Action<Action> post, Action start, CancellationToken flowToken)
-{
-    private const int Queued = 0;
-    private const int Started = 1;
-    private const int Withdrawn = 2;
-    private int _state;
-    private readonly TaskCompletionSource<OperationResult> _sent =
-        new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-    public async Task<OperationResult> SendAsync(CancellationToken timeout)
-    {
-        using var cancelled = flowToken.Register(() => TryWithdraw());
-        using var expired = timeout.Register(() => TryWithdraw());
-        if (!_sent.Task.IsCompleted)
-            post(() =>
-            {
-                if (Interlocked.CompareExchange(ref _state, Started, Queued) != Queued) return;
-                try
-                {
-                    start();
-                    _sent.TrySetResult(OperationResult.Success("Команда запуска отправлена."));
-                }
-                catch (Exception exception) { _sent.TrySetException(exception); }
-            });
-        return await _sent.Task.WaitAsync(timeout).ConfigureAwait(false);
-    }
-
-    public bool TryWithdraw()
-    {
-        if (Interlocked.CompareExchange(ref _state, Withdrawn, Queued) == Started) return false;
-        _sent.TrySetResult(OperationResult.Failure("Запуск приложения отменён."));
-        return true;
-    }
-}
-
 internal sealed class WorkLaunchAcknowledgementWaiter(string launchId, string packageName)
 {
     private readonly TaskCompletionSource<WorkLaunchAcknowledgement> _completion =

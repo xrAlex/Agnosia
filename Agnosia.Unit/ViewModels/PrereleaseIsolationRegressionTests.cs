@@ -19,7 +19,7 @@ public sealed class PrereleaseIsolationRegressionTests
             AppInventory = new DashboardAppInventorySnapshot([], [
                 TestSnapshots.App(ProfileKind.Work) with { IsIsolationEnabled = true }
             ]),
-            CreateShortcutHandler = (_, _) =>
+            ForceFreezeHandler = (_, _) =>
             {
                 commandStarted.SetResult();
                 return commandCompleted.Task;
@@ -31,7 +31,7 @@ public sealed class PrereleaseIsolationRegressionTests
         await AsyncAssert.EventuallyAsync(() => workspace.VisibleApps.Count == 1, "Work inventory should load.");
         var app = workspace.VisibleApps[0];
         workspace.OpenAppControl(app);
-        var command = app.CreateShortcutCommand.ExecuteAsync(null);
+        var command = app.ForceFreezeCommand.ExecuteAsync(null);
         await commandStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         services.AppInventory = new([], [app.Snapshot with { IsHidden = true, Label = "Refreshed" }]);
 
@@ -53,7 +53,7 @@ public sealed class PrereleaseIsolationRegressionTests
         Assert.False(app.IsHidden);
         Assert.True(app.IsAgnosiaManaged);
         Assert.True(app.ForceFreezeCommand.CanExecute(null));
-        Assert.True(app.CreateShortcutCommand.CanExecute(null));
+        Assert.True(app.LaunchCommand.CanExecute(null));
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed class PrereleaseIsolationRegressionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Failed_shortcut_after_hiding_an_app_keeps_the_card_and_error_in_sync(bool timeout)
+    public async Task Failed_freeze_after_hiding_an_app_keeps_the_card_and_error_in_sync(bool timeout)
     {
         var snapshot = TestSnapshots.App(ProfileKind.Work);
         var services = new TestPlatformServices
@@ -104,7 +104,7 @@ public sealed class PrereleaseIsolationRegressionTests
             DashboardProfile = TestSnapshots.Dashboard(),
             AppInventory = new([], [snapshot])
         };
-        const string rejection = "Лаунчер отклонил запрос на создание ярлыка.";
+        const string rejection = "Android не подтвердил заморозку.";
         services.SetFrozenHandler = (_, hidden, _) =>
         {
             Assert.True(hidden);
@@ -126,36 +126,6 @@ public sealed class PrereleaseIsolationRegressionTests
         Assert.True(workspace.StatusIsError);
         Assert.Equal(timeout ? "GenericOperationFailed" : rejection, workspace.StatusMessage);
         Assert.Equal(workspace.StatusMessage, app.OperationFeedback);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Recreating_a_shortcut_during_a_session_reflects_the_prepared_hidden_state(bool pinned)
-    {
-        var active = TestSnapshots.App(ProfileKind.Work) with { IsIsolationEnabled = true };
-        var services = new TestPlatformServices
-        {
-            DashboardProfile = TestSnapshots.Dashboard(),
-            AppInventory = new([], [active])
-        };
-        services.CreateShortcutHandler = (_, _) =>
-        {
-            services.AppInventory = new([], [active with { IsHidden = true }]);
-            return Task.FromResult(new OperationResult(pinned, pinned ? "Ok" : "Rejected"));
-        };
-        var workspace = TestWorkspaceFactory.Create(services);
-        await workspace.EnsureInitializedAsync();
-        workspace.SelectWorkCommand.Execute(null);
-        var app = Assert.Single(workspace.VisibleApps);
-        workspace.OpenAppControl(app);
-
-        await app.CreateShortcutCommand.ExecuteAsync(null);
-
-        Assert.Same(app, workspace.SelectedApp);
-        Assert.True(app.IsHidden);
-        Assert.Equal(!pinned, workspace.StatusIsError);
-        Assert.Equal(pinned ? null : "Rejected", app.OperationFeedback);
     }
 
     [Fact]

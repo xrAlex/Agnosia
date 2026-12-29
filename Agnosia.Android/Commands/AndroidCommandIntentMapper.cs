@@ -20,6 +20,7 @@ internal static class AndroidCommandIntentMapper
             AndroidCommandKind.ConnectCommandProvider => AgnosiaActions.ConnectCommandProvider,
             AndroidCommandKind.ProfilePing => AgnosiaActions.ProfilePing,
             AndroidCommandKind.QueryApps => AgnosiaActions.QueryApps,
+            AndroidCommandKind.QueryWidgetApps => AgnosiaActions.QueryWidgetApps,
             AndroidCommandKind.QueryAppIcon => AgnosiaActions.QueryAppIcon,
             AndroidCommandKind.QueryAppIcons => AgnosiaActions.QueryAppIcons,
             AndroidCommandKind.QueryLogs => AgnosiaActions.QueryLogs,
@@ -39,14 +40,12 @@ internal static class AndroidCommandIntentMapper
             AndroidCommandKind.InstallPackage => AgnosiaActions.InstallPackage,
             AndroidCommandKind.UninstallPackage => AgnosiaActions.UninstallPackage,
             AndroidCommandKind.FreezePackage => AgnosiaActions.FreezePackage,
+            AndroidCommandKind.FreezeIsolatedApps => AgnosiaActions.FreezeIsolatedApps,
             AndroidCommandKind.UnfreezePackage => AgnosiaActions.UnfreezePackage,
             AndroidCommandKind.RevokeRuntimePermissions => AgnosiaActions.RevokeRuntimePermissions,
             AndroidCommandKind.SetLockdownEnabled => AgnosiaActions.SetLockdownEnabled,
             AndroidCommandKind.SetLockdownInternetAccess => AgnosiaActions.SetLockdownInternetAccess,
-            AndroidCommandKind.PrepareHiddenShortcut => AgnosiaActions.PrepareHiddenShortcut,
-            AndroidCommandKind.CreateHiddenShortcut => AgnosiaActions.CreateHiddenShortcut,
             AndroidCommandKind.UnfreezeAndLaunch => AgnosiaActions.UnfreezeAndLaunch,
-            AndroidCommandKind.LaunchAppProxy => AgnosiaActions.LaunchAppProxy,
             AndroidCommandKind.SetCrossProfileInteraction => AgnosiaActions.SetCrossProfileInteraction,
             AndroidCommandKind.StartFileShuttleParentToWork => AgnosiaActions.StartFileShuttleParentToWork,
             AndroidCommandKind.StartFileShuttleWorkToParent => AgnosiaActions.StartFileShuttleWorkToParent,
@@ -64,6 +63,7 @@ internal static class AndroidCommandIntentMapper
             AgnosiaActions.ConnectCommandProvider => AndroidCommandKind.ConnectCommandProvider,
             AgnosiaActions.ProfilePing => AndroidCommandKind.ProfilePing,
             AgnosiaActions.QueryApps => AndroidCommandKind.QueryApps,
+            AgnosiaActions.QueryWidgetApps => AndroidCommandKind.QueryWidgetApps,
             AgnosiaActions.QueryAppIcon => AndroidCommandKind.QueryAppIcon,
             AgnosiaActions.QueryAppIcons => AndroidCommandKind.QueryAppIcons,
             AgnosiaActions.QueryLogs => AndroidCommandKind.QueryLogs,
@@ -83,14 +83,12 @@ internal static class AndroidCommandIntentMapper
             AgnosiaActions.InstallPackage => AndroidCommandKind.InstallPackage,
             AgnosiaActions.UninstallPackage => AndroidCommandKind.UninstallPackage,
             AgnosiaActions.FreezePackage => AndroidCommandKind.FreezePackage,
+            AgnosiaActions.FreezeIsolatedApps => AndroidCommandKind.FreezeIsolatedApps,
             AgnosiaActions.UnfreezePackage => AndroidCommandKind.UnfreezePackage,
             AgnosiaActions.RevokeRuntimePermissions => AndroidCommandKind.RevokeRuntimePermissions,
             AgnosiaActions.SetLockdownEnabled => AndroidCommandKind.SetLockdownEnabled,
             AgnosiaActions.SetLockdownInternetAccess => AndroidCommandKind.SetLockdownInternetAccess,
-            AgnosiaActions.PrepareHiddenShortcut => AndroidCommandKind.PrepareHiddenShortcut,
-            AgnosiaActions.CreateHiddenShortcut => AndroidCommandKind.CreateHiddenShortcut,
             AgnosiaActions.UnfreezeAndLaunch => AndroidCommandKind.UnfreezeAndLaunch,
-            AgnosiaActions.LaunchAppProxy => AndroidCommandKind.LaunchAppProxy,
             AgnosiaActions.SetCrossProfileInteraction => AndroidCommandKind.SetCrossProfileInteraction,
             AgnosiaActions.StartFileShuttleParentToWork => AndroidCommandKind.StartFileShuttleParentToWork,
             AgnosiaActions.StartFileShuttleWorkToParent => AndroidCommandKind.StartFileShuttleWorkToParent,
@@ -191,6 +189,7 @@ internal static class AndroidCommandIntentMapper
         PutStringArray(root, intent, AndroidCommandContract.ExtraPackages, "PackageNames", "Packages");
         PutStringArray(root, intent, AndroidCommandContract.ExtraPermissions, "Permissions");
         PutBoolean(root, intent, AndroidCommandContract.ExtraIsSystem, "IsSystem");
+        PutBoolean(root, intent, AndroidCommandContract.ExtraAfterInstall);
         PutString(root, intent, AndroidCommandContract.ExtraApk, "Apk", "SourceDirectory");
         PutStringArray(root, intent, AndroidCommandContract.ExtraSplitApks, "SplitApks");
         PutBoolean(root, intent, AndroidCommandContract.ExtraShowAll, "ShowAll");
@@ -199,10 +198,6 @@ internal static class AndroidCommandIntentMapper
         PutBoolean(root, intent, AndroidCommandContract.ExtraInternetBlocked, "InternetBlocked", "Blocked");
         PutString(root, intent, AndroidCommandContract.ExtraLaunchPackageName, "PackageName", "LaunchPackageName");
         PutString(root, intent, AndroidCommandContract.ExtraLaunchDisplayName, "DisplayName", "LaunchDisplayName");
-        PutString(root, intent, AndroidCommandContract.ExtraShortcutTargetActivity, "TargetActivity");
-        PutString(root, intent, AndroidCommandContract.ExtraShortcutLabel, "Label", "ShortcutLabel");
-        PutString(root, intent, AndroidCommandContract.ExtraShortcutIconBase64, "IconBase64", "ShortcutIconBase64");
-        PutString(root, intent, AndroidCommandContract.ExtraShortcutToken, "ShortcutToken");
         PutString(root, intent, AndroidCommandContract.ExtraTrigger, "Trigger");
         PutInt(root, intent, AndroidCommandContract.ExtraQueryOffset, "Offset");
         PutInt(root, intent, AndroidCommandContract.ExtraQueryLimit, "Limit");
@@ -235,8 +230,6 @@ internal static class AndroidCommandIntentMapper
     {
         AddStringIfPresent(values, intent, AndroidCommandContract.ResultMessage);
         AddStringIfPresent(values, intent, AndroidCommandContract.ResultError);
-        AddBooleanIfPresent(values, intent, AndroidCommandContract.ResultHideImmediately);
-        AddBooleanIfPresent(values, intent, AndroidCommandContract.ResultPreHideSucceeded);
         AddStringIfPresent(values, intent, AndroidCommandContract.ResultLaunchJson);
         AddBooleanIfPresent(values, intent, AndroidCommandContract.ResultToggleSuccess);
 

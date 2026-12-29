@@ -22,27 +22,34 @@ internal sealed class QueryAppIconsCommandHandler : IAndroidCommandHandler
         var stopwatch = Stopwatch.StartNew();
         var request = DeserializeRequest(envelope.PayloadJson);
         if (request.PackageNames.Length == 0)
-            return Success(envelope, context, stopwatch, new Dictionary<string, byte[]?>(StringComparer.Ordinal));
+            return Success(envelope, context, stopwatch, new QueryAppIconsResponse(new Dictionary<string, byte[]?>(StringComparer.Ordinal)));
 
         if (context.Context.PackageManager is not { } packageManager)
             return Failure(envelope, context, stopwatch, "PackageManager is unavailable.", "package_manager_unavailable");
 
-        var icons = await Task.Run<IReadOnlyDictionary<string, byte[]?>>(() =>
+        var response = await Task.Run(() =>
         {
             var loadedIcons = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
+            Dictionary<string, long>? versions = null;
             foreach (var packageName in request.PackageNames.Distinct(StringComparer.Ordinal))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (request.WidgetSize)
+                {
+                    loadedIcons[packageName] = AndroidAppInventoryApi.TryLoadMatchingWidgetIcon(
+                        context.Context, packageManager, packageName, request.ExpectedVersions?.GetValueOrDefault(packageName) ?? 0);
+                    continue;
+                }
                 loadedIcons[packageName] = AndroidAppIconWarmupQueue.TryLoadCachedOrQueue(
-                    context.Context,
-                    packageManager,
-                    packageName);
+                    context.Context, packageManager, packageName, out var versionCode);
+                if (versionCode > 0 && context.Transport == AndroidCommandTransportKind.Activity)
+                    (versions ??= new(StringComparer.Ordinal))[packageName] = versionCode;
             }
 
-            return loadedIcons;
+            return new QueryAppIconsResponse(loadedIcons, versions);
         }, cancellationToken).ConfigureAwait(false);
 
-        return Success(envelope, context, stopwatch, icons);
+        return Success(envelope, context, stopwatch, response);
     }
 
     private static QueryAppIconsRequest DeserializeRequest(string? payloadJson)
@@ -64,9 +71,9 @@ internal sealed class QueryAppIconsCommandHandler : IAndroidCommandHandler
         AndroidCommandEnvelope envelope,
         AndroidCommandExecutionContext context,
         Stopwatch stopwatch,
-        IReadOnlyDictionary<string, byte[]?> icons)
+        QueryAppIconsResponse response)
     {
-        var payloadJson = JsonSerializer.Serialize(new QueryAppIconsResponse(icons), CommandJsonContext.Default.QueryAppIconsResponse);
+        var payloadJson = JsonSerializer.Serialize(response, CommandJsonContext.Default.QueryAppIconsResponse);
 
         stopwatch.Stop();
         return AndroidCommandResultEnvelope.Success(
@@ -76,7 +83,7 @@ internal sealed class QueryAppIconsCommandHandler : IAndroidCommandHandler
             payloadJson,
             "App icon batch query completed.",
             stopwatch.Elapsed,
-            $"iconCount={icons.Count}");
+            $"iconCount={response.Icons.Count}");
     }
 
     private static AndroidCommandResultEnvelope Failure(
@@ -101,11 +108,16 @@ internal sealed class QueryAppIconsCommandHandler : IAndroidCommandHandler
 
 internal sealed record QueryAppIconsRequest(
     [property: JsonPropertyName(AndroidCommandContract.ExtraPackages)]
-    string[] PackageNames)
+    string[] PackageNames,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool WidgetSize = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<string, long>? ExpectedVersions = null)
 {
     public static QueryAppIconsRequest Empty { get; } = new([]);
 }
 
 internal sealed record QueryAppIconsResponse(
     [property: JsonPropertyName(AndroidCommandContract.ResultIconsBundle)]
-    IReadOnlyDictionary<string, byte[]?> Icons);
+    IReadOnlyDictionary<string, byte[]?> Icons,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyDictionary<string, long>? VersionCodes = null);

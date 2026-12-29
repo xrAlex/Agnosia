@@ -63,6 +63,7 @@ internal sealed record HiddenAppSessionStoreState(
     public const string ScreenLockPersistedReason = "screen_lock_persisted_session";
     public const string RebootReason = "device_rebooted";
     public const string TemporaryPolicyVisibilityReason = "temporary_policy_visibility";
+    public const string WidgetFreezeReason = "widget_freeze_all";
 
     public static HiddenAppSessionStoreState Empty { get; } = new(null, [], []);
 
@@ -187,6 +188,29 @@ internal sealed record HiddenAppSessionStoreState(
         if (beforeBoot is { } boot && !active.IsFromEarlierBoot(boot)) return this;
 
         return BeginCompletion(active.SessionId, beforeBoot is null ? ScreenLockPersistedReason : RebootReason, now);
+    }
+
+    public HiddenAppSessionStoreState PrepareForWidgetFreeze(DateTimeOffset now)
+    {
+        var active = ActiveSession;
+        var state = active is null ? this : BeginCompletion(active.SessionId, WidgetFreezeReason, now);
+        // A launch reservation can retain the previous session after a process restart.
+        // Different packages normally already have a pending hide from StartOrReplace.
+        if (active is { PreviousSession: { } previous }
+            && !string.Equals(previous.PackageName, active.PackageName, StringComparison.Ordinal)
+            && !state.PendingHides.Any(item => item.Session.SessionId == previous.SessionId))
+        {
+            state = state.ReservePendingHide(previous, SessionReplacedReason, now);
+        }
+        // Replacement normally suppresses the callback while another session is
+        // active. Freeze-all ends that session too, so release the old callback.
+        if (state.PendingHides.Any(item => item.Reason == SessionReplacedReason))
+            state = state with
+            {
+                PendingHides = state.PendingHides.Select(item => item.Reason == SessionReplacedReason
+                    ? item with { Reason = WidgetFreezeReason } : item).ToArray()
+            };
+        return state;
     }
 
     public HiddenAppSessionStoreState RecordHideFailure(string sessionId, DateTimeOffset now)

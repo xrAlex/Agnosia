@@ -8,6 +8,8 @@ public sealed class AppServiceModel
 
     public required string Label { get; init; }
 
+    public long VersionCode { get; init; }
+
     public string? SourceDirectory { get; init; }
 
     public string[] SplitApks { get; init; } = [];

@@ -26,7 +26,20 @@ public sealed class LockFreezeStartupReceiver : BroadcastReceiver
         try
         {
             AgnosiaRuntime.Initialize(context);
-            if (!AgnosiaUtilities.IsProfileOwner(context)) return;
+            if (!AgnosiaUtilities.IsProfileOwner(context))
+            {
+                if (intent?.Action is Intent.ActionBootCompleted or Intent.ActionMyPackageReplaced)
+                {
+                    var delivery = GoAsync();
+                    var application = context.ApplicationContext ?? context;
+                    _ = Task.Run(async () =>
+                    {
+                        try { await Widgets.AppWidgetCatalog.UpdateAsync(application, Widgets.WidgetRefresh.IfStale).ConfigureAwait(false); }
+                        finally { delivery?.Finish(); }
+                    });
+                }
+                return;
+            }
 
             var action = intent?.Action ?? "<unknown>";
             try
@@ -51,7 +64,11 @@ public sealed class LockFreezeStartupReceiver : BroadcastReceiver
                 var app = context.ApplicationContext ?? context;
                 _ = Task.Run(async () =>
                 {
-                    try { await WorkKeyboardRecovery.RestoreAfterBootAsync(app).ConfigureAwait(false); }
+                    try
+                    {
+                        Widgets.WidgetRefreshJob.NotifyChange(app);
+                        await WorkKeyboardRecovery.RestoreAfterBootAsync(app).ConfigureAwait(false);
+                    }
                     finally { pending?.Finish(); }
                 });
             }

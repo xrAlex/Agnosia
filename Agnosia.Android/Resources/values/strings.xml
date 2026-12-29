@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Agnosia</string>
+    <string name="widget_apps_title">Приложения Agnosia</string>
+    <string name="widget_single_title">Одно приложение</string>
+    <string name="widget_single_description">Выберите рабочее приложение для быстрого запуска со статусом изоляции.</string>
+    <string name="widget_freeze_title">Заморозить всё</string>
+    <string name="widget_freeze_description">Замораживает только открытые изолированные приложения.</string>
+    <string name="widget_apps_description">Запуск приложений рабочего профиля. Снежинка — заморожено, щит — изолировано, Android — без изоляции Agnosia.</string>
     <string name="device_admin_receiver_description">Agnosia требуется доступ владельца профиля для управления рабочим
         профилем.
     </string>

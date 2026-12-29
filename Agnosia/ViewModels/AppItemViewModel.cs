@@ -282,8 +282,6 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
 
     public static string ForceFreezeLabel => "ForceFreeze";
 
-    public static string CreateShortcutLabel => "CreateShortcut";
-
     public static string UninstallLabel => "Uninstall";
 
     public string InteractionLabel => AppItemPresentation.GetInteractionLabel(InteractionAllowed);
@@ -318,12 +316,6 @@ public partial class AppItemViewModel : ObservableObject, IDisposable
     private Task ForceFreezeAsync()
     {
         return _owner.ForceFreezeAsync(this);
-    }
-
-    [RelayCommand(CanExecute = nameof(ShowWorkControls))]
-    private Task CreateShortcutAsync()
-    {
-        return _owner.CreateShortcutAsync(this);
     }
 
     [RelayCommand(CanExecute = nameof(ShowLaunch))]

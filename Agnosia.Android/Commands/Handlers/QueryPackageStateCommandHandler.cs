@@ -79,7 +79,9 @@ internal sealed class QueryPackageStateCommandHandler : IAndroidCommandHandler
                             && (app.Flags & ApplicationInfoFlags.Installed) != 0;
             var hidden = installed
                          && context.PolicyManager.IsApplicationHidden(context.Admin, query.PackageName);
-            var launchId = HiddenAppSessionMonitorService.GetPersistedLaunchId(query.PackageName);
+            var sessions = HiddenAppSessionMonitorService.ReadWidgetState();
+            var launchId = sessions.GetPersistedLaunchId(query.PackageName);
+            var pending = sessions.PendingHides.Where(p => p.Session.PackageName == query.PackageName).ToArray();
             var recoveryAcknowledged = !string.IsNullOrWhiteSpace(query.ConfirmedRecoveryLaunchId)
                                        && HiddenAppSessionMonitorService.ConfirmParentNotification(
                                            query.PackageName,
@@ -90,7 +92,9 @@ internal sealed class QueryPackageStateCommandHandler : IAndroidCommandHandler
                 hidden,
                 launchId,
                 recoveryAcknowledged,
-                HiddenAppSessionMonitorService.GetPackagesAwaitingHide().Contains(query.PackageName)), CommandJsonContext.Default.PackageStateResult);
+                sessions.GetPackagesAwaitingHide().Contains(query.PackageName),
+                pending.Length != 0,
+                pending.Any(p => p.FailedAttempts > 0)), CommandJsonContext.Default.PackageStateResult);
 
             stopwatch.Stop();
             return Task.FromResult(AndroidCommandResultEnvelope.Success(

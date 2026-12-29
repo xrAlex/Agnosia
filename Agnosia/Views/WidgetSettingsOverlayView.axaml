@@ -1,0 +1,164 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Agnosia.ViewModels"
+             xmlns:views="using:Agnosia.Views"
+             x:Class="Agnosia.Views.WidgetSettingsOverlayView"
+             x:DataType="vm:DashboardWorkspaceViewModel"
+             Classes="overlay-view">
+    <Grid Background="{StaticResource AppBackgroundBrush}" RowDefinitions="Auto,*,Auto">
+        <Border Classes="surface-card compact" Margin="12,12,12,0">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                <Button Classes="icon-button" Command="{Binding CloseWidgetSettingsCommand}"
+                        AutomationProperties.Name="Назад">
+                    <TextBlock Text="←" FontSize="22" />
+                </Button>
+                <TextBlock Grid.Column="1" Classes="section-title" Text="Виджеты" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="icon-button" Command="{Binding RefreshWidgetSettingsCommand}"
+                        IsEnabled="{Binding !IsWidgetBusy}" AutomationProperties.Name="Обновить список">
+                    <PathIcon Classes="action-icon" Data="{StaticResource IconRefreshGeometry}" />
+                </Button>
+                <Button Grid.Column="3" Classes="icon-button primary" Command="{Binding ToggleWidgetAdditionCommand}"
+                        IsVisible="{Binding HasWidgetInstances}" Click="ShowAddition"
+                        AutomationProperties.Name="Добавить виджет">
+                    <TextBlock Text="+" FontSize="24" />
+                </Button>
+            </Grid>
+        </Border>
+        <ScrollViewer x:Name="EditorScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="14" Spacing="12" MaxWidth="620" HorizontalAlignment="Stretch">
+                <Border Classes="surface-card compact" IsVisible="{Binding IsAddingWidget}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="section-title" Text="Добавить на главный экран" TextWrapping="Wrap" />
+                        <StackPanel Spacing="8" IsVisible="{Binding CanPinWidgets}" IsEnabled="{Binding CanRequestWidgets}">
+                            <Button Classes="settings-choice" Command="{Binding RequestWidgetCommand}"
+                                    CommandParameter="{Binding AppsWidgetKind}" Content="Сетка приложений" />
+                            <Button Classes="settings-choice" Command="{Binding RequestWidgetCommand}"
+                                    CommandParameter="{Binding SingleWidgetKind}" Content="Одно приложение" />
+                            <Button Classes="settings-choice" Command="{Binding RequestWidgetCommand}"
+                                    CommandParameter="{Binding FreezeWidgetKind}" Content="Заморозить всё" />
+                        </StackPanel>
+                        <TextBlock IsVisible="{Binding !CanPinWidgets}" TextWrapping="Wrap"
+                                   Text="Удерживайте пустое место на главном экране и откройте «Виджеты». В разделе Agnosia выберите сетку, одно приложение или «Заморозить всё»." />
+                    </StackPanel>
+                </Border>
+                <Border Classes="surface-card compact" IsVisible="{Binding HasWidgetInstances}">
+                    <StackPanel Spacing="10">
+                        <TextBlock Classes="section-title" Text="На главном экране" />
+                        <ComboBox ItemsSource="{Binding WidgetInstances}" SelectedItem="{Binding SelectedWidget}"
+                                  IsEnabled="{Binding !IsWidgetBusy}" HorizontalAlignment="Stretch">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WidgetInstanceViewModel">
+                                    <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="Кнопка завершает открытые сеансы изолированных приложений. Приложения под управлением Android остаются доступны."
+                                   TextWrapping="Wrap" IsVisible="{Binding IsFreezeWidgetSelected}" />
+                        <TextBlock Text="Рабочий профиль сейчас недоступен. Включите его в быстрых настройках Android."
+                                   TextWrapping="Wrap" IsVisible="{Binding !WidgetProfileAvailable}" />
+                    </StackPanel>
+                </Border>
+                <ContentControl Content="{Binding WidgetEditor}" HorizontalContentAlignment="Stretch">
+                    <ContentControl.DataTemplates>
+                        <DataTemplate x:DataType="vm:WidgetSettingsViewModel">
+                            <StackPanel Spacing="12">
+                                <Border Classes="surface-card compact">
+                                    <StackPanel Spacing="10">
+                                        <TextBlock Classes="section-title" Text="Приложения" />
+                                        <StackPanel Spacing="10" IsVisible="{Binding IsNotSingle}">
+                                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="8">
+                                                <TextBlock Text="Состав" VerticalAlignment="Center" />
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding ContentOptions}"
+                                                          SelectedIndex="{Binding ContentIndex}" HorizontalAlignment="Stretch" />
+                                                <TextBlock Grid.Row="1" Text="Порядок" VerticalAlignment="Center" />
+                                                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding OrderOptions}"
+                                                          SelectedIndex="{Binding OrderIndex}" HorizontalAlignment="Stretch" />
+                                            </Grid>
+                                            <CheckBox IsChecked="{Binding AutoAdd}" IsVisible="{Binding CanAutoAdd}">
+                                                <TextBlock Text="Добавлять новые приложения" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                        </StackPanel>
+                                        <StackPanel Spacing="6" IsVisible="{Binding ShowSelection}">
+                                            <TextBlock Text="{Binding SelectionHint}" Foreground="{StaticResource AppTextMutedBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <TextBox Text="{Binding Search}" PlaceholderText="Название или пакет"
+                                                     IsVisible="{Binding ShowSearch}" />
+                                            <TextBlock Text="Нет подходящих приложений" IsVisible="{Binding NoMatchingApps}" />
+                                            <ItemsControl ItemsSource="{Binding Apps}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:WidgetAppChoiceViewModel">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,4"
+                                                              IsVisible="{Binding IsVisibleInList}">
+                                                            <ContentControl Content="{Binding App}" IsVisible="{Binding !!App}">
+                                                                <ContentControl.DataTemplates>
+                                                                    <DataTemplate x:DataType="vm:AppItemViewModel">
+                                                                        <views:AppIconView />
+                                                                    </DataTemplate>
+                                                                </ContentControl.DataTemplates>
+                                                            </ContentControl>
+                                                            <CheckBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                                                      IsChecked="{Binding IsSelected}" IsVisible="{Binding CanSelect}">
+                                                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                                            </CheckBox>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                                                                       TextWrapping="Wrap" IsVisible="{Binding !CanSelect}" />
+                                                            <Button Grid.Column="2" Classes="icon-button" Content="↑" AutomationProperties.Name="Выше"
+                                                                    IsVisible="{Binding CanMove}"
+                                                                    Command="{ReflectionBinding $parent[ItemsControl].DataContext.MoveUpCommand}"
+                                                                    CommandParameter="{Binding}" />
+                                                            <Button Grid.Column="3" Classes="icon-button" Content="↓" AutomationProperties.Name="Ниже"
+                                                                    IsVisible="{Binding CanMove}"
+                                                                    Command="{ReflectionBinding $parent[ItemsControl].DataContext.MoveDownCommand}"
+                                                                    CommandParameter="{Binding}" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Classes="surface-card compact">
+                                    <StackPanel Spacing="12">
+                                        <TextBlock Classes="section-title" Text="Оформление" />
+                                        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
+                                            <TextBlock Text="Фон" VerticalAlignment="Center" />
+                                            <ComboBox Grid.Column="1" ItemsSource="{Binding BackgroundOptions}"
+                                                      SelectedIndex="{Binding BackgroundIndex}" HorizontalAlignment="Stretch" />
+                                            <TextBlock Grid.Row="1" Text="Иконки" VerticalAlignment="Center" />
+                                            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding IconSizeOptions}"
+                                                      SelectedIndex="{Binding IconSizeIndex}" HorizontalAlignment="Stretch" />
+                                        </Grid>
+                                        <StackPanel Spacing="2" IsVisible="{Binding ShowTransparency}">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="Прозрачность фона" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Transparency, StringFormat='{}{0:0} %'}" />
+                                            </Grid>
+                                            <Slider Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                    Value="{Binding Transparency}" />
+                                        </StackPanel>
+                                        <CheckBox Content="Показывать названия" IsChecked="{Binding ShowLabels}" />
+                                        <CheckBox Content="Показывать статусы" IsChecked="{Binding ShowStatus}" />
+                                        <TextBlock Foreground="{StaticResource AppTextMutedBrush}" TextWrapping="Wrap"
+                                                   Text="Снежинка — заморожено, щит — изолировано, Android — без изоляции. Часы означают ожидание, красный знак — ошибку заморозки."
+                                                   IsVisible="{Binding ShowStatus}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ContentControl.DataTemplates>
+                </ContentControl>
+            </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="2" Classes="surface-card compact" Margin="12,0,12,12" IsVisible="{Binding ShowWidgetFooter}">
+            <StackPanel Spacing="8">
+                <TextBlock Text="Обновление…" IsVisible="{Binding IsWidgetBusy}" />
+                <TextBlock Text="{Binding WidgetFeedback}" IsVisible="{Binding HasWidgetFeedback}" TextWrapping="Wrap" />
+                <Button Classes="primary settings-choice" HorizontalAlignment="Stretch"
+                        IsVisible="{Binding HasWidgetEditor}" IsEnabled="{Binding !IsWidgetBusy}"
+                        Command="{Binding SaveWidgetSettingsCommand}">
+                    <TextBlock Classes="button-label" Text="Сохранить" />
+                </Button>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

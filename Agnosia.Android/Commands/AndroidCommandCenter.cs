@@ -26,7 +26,7 @@ internal sealed class AndroidCommandCenter
         _transportPreference = transportPreference ?? (() => CommandTransportPreference.Auto);
     }
 
-    // A pinned shortcut can run without MainActivity. Keep the existing scheduler
+    // A widget can run without MainActivity. Keep the existing scheduler
     // and provider route, but scope Activity fallback to the caller of this query.
     internal AndroidCommandCenter WithActivityTransport(IAndroidCommandTransport activity)
     {

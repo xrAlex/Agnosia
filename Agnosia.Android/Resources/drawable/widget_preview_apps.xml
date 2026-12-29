@@ -1,0 +1,28 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Example icons only. The picker must never expose work profile data. -->
+    <item android:width="210dp" android:height="68dp" android:drawable="@drawable/widget_surface" />
+    <item android:width="48dp" android:height="48dp" android:left="14dp" android:gravity="center_vertical|left">
+        <vector android:width="48dp" android:height="48dp"
+            android:viewportWidth="48" android:viewportHeight="48">
+            <path android:fillColor="#3684CC" android:pathData="M24,1 A23,23 0,1 1,24 47 A23,23 0,1 1,24 1 Z" />
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M10,17 Q10,14 13,14 H35 Q38,14 38,17 V31 Q38,34 35,34 H13 Q10,34 10,31 Z" />
+            <path android:strokeColor="#3684CC" android:strokeWidth="2.4" android:strokeLineJoin="round"
+                android:pathData="M10,16 L24,26 L38,16" />
+        </vector>
+    </item>
+    <item android:width="19dp" android:height="19dp" android:left="43dp" android:bottom="10dp"
+        android:gravity="bottom|left" android:drawable="@drawable/widget_android" />
+    <item android:width="48dp" android:height="48dp" android:gravity="center" android:drawable="@drawable/widget_preview_single" />
+    <item android:width="48dp" android:height="48dp" android:right="14dp" android:gravity="center_vertical|right">
+        <vector android:width="48dp" android:height="48dp"
+            android:viewportWidth="48" android:viewportHeight="48">
+            <path android:fillColor="#E07C53" android:pathData="M24,1 A23,23 0,1 1,24 47 A23,23 0,1 1,24 1 Z" />
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M10,19 Q10,16 13,16 H17 L20,12 H28 L31,16 H35 Q38,16 38,19 V32 Q38,35 35,35 H13 Q10,35 10,32 Z" />
+            <path android:fillColor="#E07C53" android:pathData="M24,18 A7,7 0,1 1,24 32 A7,7 0,1 1,24 18 Z" />
+        </vector>
+    </item>
+    <item android:width="19dp" android:height="19dp" android:right="14dp" android:bottom="10dp"
+        android:gravity="bottom|right" android:drawable="@drawable/widget_isolated" />
+</layer-list>

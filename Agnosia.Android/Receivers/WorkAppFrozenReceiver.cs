@@ -41,11 +41,14 @@ public sealed class WorkAppFrozenReceiver : BroadcastReceiver
         var trigger = intent.GetStringExtra(AndroidProfileCommandGateway.ExtraTrigger) ?? "work_app_frozen_broadcast";
         _ = Task.Run(async () =>
         {
+            Task? widgetUpdate = null;
             try
             {
                 Log.Info(LogTag, $"Work-app frozen broadcast received in parent profile. trigger={trigger}");
 
                 AgnosiaRuntime.Initialize(appContext);
+                widgetUpdate = Widgets.AppWidgetCatalog.UpdateAsync(appContext,
+                    change: new(packageName, Widgets.WidgetStatus.Frozen, launchId));
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(7));
                 var completion = await ServiceRegistry.GetRequiredService<VpnRestoreOwnershipCoordinator>()
                     .AcceptCompletionAsync(packageName, launchId, timeout.Token).ConfigureAwait(false);
@@ -72,6 +75,10 @@ public sealed class WorkAppFrozenReceiver : BroadcastReceiver
             }
             finally
             {
+                // Keep the process alive for the redraw without letting widget IPC
+                // block durable acknowledgement of the VPN recovery callback.
+                if (widgetUpdate is { IsCompleted: false })
+                    await Task.WhenAny(widgetUpdate, Task.Delay(600)).ConfigureAwait(false);
                 pendingResult?.Finish();
             }
         });

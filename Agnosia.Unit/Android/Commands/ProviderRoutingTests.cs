@@ -7,6 +7,23 @@ namespace Agnosia.Unit.Android.Commands;
 public sealed class ProviderRoutingTests
 {
     [Theory]
+    [InlineData(AndroidCommandKind.ProfilePing, true)]
+    [InlineData(AndroidCommandKind.QueryWidgetApps, true)]
+    [InlineData(AndroidCommandKind.QueryAppIcons, true)]
+    [InlineData(AndroidCommandKind.QueryPackageState, true)]
+    [InlineData(AndroidCommandKind.FreezePackage, false)]
+    [InlineData(AndroidCommandKind.UnfreezePackage, false)]
+    [InlineData(AndroidCommandKind.FreezeIsolatedApps, false)]
+    [InlineData(AndroidCommandKind.SynchronizePreference, false)]
+    [InlineData(AndroidCommandKind.ClearLogs, false)]
+    [InlineData(AndroidCommandKind.UnfreezeAndLaunch, false)]
+    [InlineData(int.MaxValue, false)]
+    public void Only_supported_reads_can_reconnect_after_provider_death(int value, bool allowed)
+    {
+        Assert.Equal(allowed, ProviderCommandPolicy.CanRetryDisconnectedRead((AndroidCommandKind)value));
+    }
+
+    [Theory]
     [InlineData(AndroidCommandKind.QueryApps, true)]
     [InlineData(AndroidCommandKind.QueryAppRisk, true)]
     [InlineData(AndroidCommandKind.QueryPermissions, true)]

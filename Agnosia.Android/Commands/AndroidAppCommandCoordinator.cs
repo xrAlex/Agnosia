@@ -15,15 +15,6 @@ internal sealed partial class AndroidAppCommandCoordinator(
 {
     private const string LogTag = "AgnosiaTransientVpn";
     private const string ActivityResultLogTag = "AgnosiaActivityResult";
-    private static readonly TimeSpan ClonedPackageSettleDelay = TimeSpan.FromSeconds(2);
-    private static readonly string[] HiddenShortcutPayloadExtras =
-    [
-        AndroidCommandContract.ExtraLaunchPackageName,
-        AndroidCommandContract.ExtraShortcutTargetActivity,
-        AndroidCommandContract.ExtraShortcutLabel,
-        AndroidCommandContract.ExtraShortcutIconBase64,
-        AndroidCommandContract.ExtraShortcutToken
-    ];
 
     public async Task<OperationResult> CloneAsync(AppSnapshot app, bool forMove, CancellationToken cancellationToken)
     {
@@ -98,16 +89,8 @@ internal sealed partial class AndroidAppCommandCoordinator(
             return await PrepareCopiedKeyboardAsync(keyboard.Id, cancellationToken).ConfigureAwait(false);
         if (keepVisible) return result;
 
-        var freezeResult = await HideClonedWorkAppAsync(
-            app with
-            {
-                Profile = ProfileKind.Work,
-                IsHidden = false,
-                CanLaunch = true,
-                IsInstalled = true
-            },
-            cancellationToken).ConfigureAwait(false);
-
+        var freezeResult = await SetFrozenAsync(app with { Profile = ProfileKind.Work }, true, cancellationToken, afterInstall: true)
+            .ConfigureAwait(false);
         return !freezeResult.Succeeded
             ? OperationResult.Failure($"Приложение скопировано, но скрыть его не удалось: {freezeResult.Message}")
             : OperationResult.Success("Приложение скопировано в рабочий профиль.");
@@ -143,12 +126,7 @@ internal sealed partial class AndroidAppCommandCoordinator(
         if (!result.Succeeded || app.Profile != ProfileKind.Work) return result;
 
         AndroidKnownWorkPackages.Forget(app.PackageName);
-
-        var shortcutResult = AndroidHiddenShortcutApi.InvalidatePinnedShortcut(
-            commandRunner.CurrentActivity,
-            app.PackageName);
-
-        return OperationResult.Success($"{result.Message} {shortcutResult.Message}");
+        return result;
     }
 
     public async Task<OperationResult> VerifyWorkCopyAsync(
@@ -207,58 +185,23 @@ internal sealed partial class AndroidAppCommandCoordinator(
     public async Task<OperationResult> SetFrozenAsync(
         AppSnapshot app,
         bool hidden,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool afterInstall = false)
     {
         if (hidden && app is { Profile: ProfileKind.Work, IsSystem: true })
             return OperationResult.Success("Системные приложения рабочего профиля не замораживаются Agnosia.");
 
-        ShortcutPreparationResult? shortcutResult = null;
         if (hidden)
-        {
             await permissionCoordinator.EnsureUsageStatsAccessRequestedAsync(cancellationToken).ConfigureAwait(false);
-            shortcutResult = await PreparePinnedShortcutInParentAsync(app.PackageName, app.IsSystem, cancellationToken)
-                .ConfigureAwait(false);
-            if (!shortcutResult.Succeeded || !shortcutResult.HideImmediately)
-                return new OperationResult(shortcutResult.Succeeded, shortcutResult.Message);
-        }
 
         var (hideResult, keyboardId) = await AndroidProfileCommandGateway.SetPackageHiddenInWorkProfileAsync(
             app.PackageName,
             hidden,
             hidden ? "Приложение скрыто." : "Приложение восстановлено.",
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, afterInstall).ConfigureAwait(false);
         if (keyboardId is not null)
             return await PrepareCopiedKeyboardAsync(keyboardId, cancellationToken).ConfigureAwait(false);
-        return hideResult.Succeeded || shortcutResult is null
-            ? hideResult
-            : OperationResult.Failure(FormatShortcutCreatedButHideFailed(shortcutResult, hideResult.Message));
-    }
-
-    private async Task<OperationResult> HideClonedWorkAppAsync(
-        AppSnapshot app,
-        CancellationToken cancellationToken)
-    {
-        if (app.IsSystem)
-            return OperationResult.Success("Системное приложение включено в рабочем профиле без заморозки.");
-
-        await permissionCoordinator.EnsureUsageStatsAccessRequestedAsync(cancellationToken).ConfigureAwait(false);
-        Log.Info(
-            ActivityResultLogTag,
-            $"Waiting for cloned work package to settle before hidden-shortcut preparation. package={app.PackageName}, delayMs={ClonedPackageSettleDelay.TotalMilliseconds:0}.");
-        await Task.Delay(ClonedPackageSettleDelay, cancellationToken).ConfigureAwait(false);
-
-        var shortcutResult = await PreparePinnedShortcutInParentAsync(app.PackageName, app.IsSystem, cancellationToken)
-            .ConfigureAwait(false);
-        if (!shortcutResult.Succeeded) return new OperationResult(false, shortcutResult.Message);
-
-        var (hideResult, _) = await AndroidProfileCommandGateway.SetPackageHiddenInWorkProfileAsync(
-            app.PackageName,
-            true,
-            "Приложение скрыто.",
-            cancellationToken).ConfigureAwait(false);
-        return hideResult.Succeeded
-            ? hideResult
-            : OperationResult.Failure(FormatShortcutCreatedButHideFailed(shortcutResult, hideResult.Message));
+        return hideResult;
     }
 
     public async Task<OperationResult> ForceFreezeAsync(AppSnapshot app, CancellationToken cancellationToken)
@@ -275,24 +218,6 @@ internal sealed partial class AndroidAppCommandCoordinator(
             "Приложение скрыто.",
             cancellationToken).ConfigureAwait(false);
         return result;
-    }
-
-    public async Task<OperationResult> CreateShortcutAsync(
-        AppSnapshot app,
-        CancellationToken cancellationToken)
-    {
-        if (app.Profile != ProfileKind.Work)
-            return OperationResult.Failure("Ярлыки доступны только для приложений рабочего профиля.");
-
-        var shortcutResult = await PreparePinnedShortcutInParentAsync(app.PackageName, app.IsSystem, cancellationToken)
-            .ConfigureAwait(false);
-        if (!shortcutResult.Succeeded) return OperationResult.Failure(shortcutResult.Message);
-
-        return string.IsNullOrWhiteSpace(shortcutResult.PreHideError)
-            ? OperationResult.Success(shortcutResult.Message)
-            : OperationResult.Failure(FormatShortcutCreatedButHideFailed(
-                shortcutResult,
-                shortcutResult.PreHideError));
     }
 
     public async Task<OperationResult> LaunchAsync(AppSnapshot app, CancellationToken cancellationToken)
@@ -424,6 +349,7 @@ internal sealed partial class AndroidAppCommandCoordinator(
             AndroidCommandContract.ExtraParentFrozenCallback,
             commandRunner.CreateWorkAppFrozenCallbackPendingIntent(app.PackageName, launchId));
         intent.PutExtra(AndroidCommandContract.ExtraCallbackLaunchId, launchId);
+        Widgets.WidgetHideResultReceiver.Attach(commandRunner.CurrentActivity, intent, app.PackageName, launchId);
         return intent;
     }
 
@@ -514,59 +440,6 @@ internal sealed partial class AndroidAppCommandCoordinator(
             LogTag);
     }
 
-    private async Task<ShortcutPreparationResult> PreparePinnedShortcutInParentAsync(
-        string packageName,
-        bool isSystem,
-        CancellationToken cancellationToken)
-    {
-        var prepareIntent = new Intent(AgnosiaActions.PrepareHiddenShortcut);
-        prepareIntent.PutExtra(AndroidCommandContract.ExtraPackage, packageName);
-        prepareIntent.PutExtra(AndroidCommandContract.ExtraIsSystem, isSystem);
-
-        var prepareResult = await commandRunner.StartActivityForResultAsync(prepareIntent, true, cancellationToken)
-            .ConfigureAwait(false);
-        if (prepareResult.ResultCode != Result.Ok || prepareResult.Data is null)
-        {
-            var error = prepareResult.Data?.GetStringExtra(AndroidCommandContract.ResultError);
-            return ShortcutPreparationResult.Failure(string.IsNullOrWhiteSpace(error)
-                ? "Android не смог подготовить данные ярлыка для скрытого приложения."
-                : error);
-        }
-
-        var preHideSucceeded = prepareResult.Data.HasExtra(AndroidCommandContract.ResultPreHideSucceeded)
-                               && prepareResult.Data.GetBooleanExtra(
-                                   AndroidCommandContract.ResultPreHideSucceeded,
-                                   false);
-        var preHideError = prepareResult.Data.GetStringExtra(AndroidCommandContract.ResultError);
-        if (!preHideSucceeded)
-            return ShortcutPreparationResult.Failure(string.IsNullOrWhiteSpace(preHideError)
-                ? $"Android не подтвердил скрытие {packageName} перед созданием ярлыка."
-                : preHideError);
-
-        var createIntent = new Intent(AgnosiaActions.CreateHiddenShortcut);
-        foreach (var extraName in HiddenShortcutPayloadExtras)
-            CopyExtraIfPresent(prepareResult.Data, createIntent, extraName);
-        createIntent.PutExtra(
-            AndroidCommandContract.ExtraIsSystem,
-            prepareResult.Data.GetBooleanExtra(AndroidCommandContract.ExtraIsSystem, false));
-
-        var createResult = await commandRunner.StartActivityForResultAsync(createIntent, false, cancellationToken)
-            .ConfigureAwait(false);
-        if (createResult.ResultCode != Result.Ok)
-        {
-            var error = createResult.Data?.GetStringExtra(AndroidCommandContract.ResultError);
-            return ShortcutPreparationResult.Failure(string.IsNullOrWhiteSpace(error)
-                ? "Лаунчер отклонил создание ярлыка скрытого приложения."
-                : error);
-        }
-
-        return new ShortcutPreparationResult(
-            true,
-            createResult.Data?.GetBooleanExtra(AndroidCommandContract.ResultHideImmediately, false) == true,
-            createResult.Data?.GetStringExtra(AndroidCommandContract.ResultMessage)
-            ?? "Подготовка ярлыка завершена.");
-    }
-
     private static Intent CreatePackageIntent(string action, AppSnapshot app)
     {
         var intent = new Intent(action);
@@ -625,31 +498,6 @@ internal sealed partial class AndroidAppCommandCoordinator(
             cancellationToken.ThrowIfCancellationRequested();
             return AndroidVpnApi.IsVpnActive(context, ignoredVpnNetworkHandles);
         }, cancellationToken);
-    }
-
-    private static void CopyExtraIfPresent(Intent source, Intent target, string extraName)
-    {
-        var value = source.GetStringExtra(extraName);
-        if (!string.IsNullOrWhiteSpace(value)) target.PutExtra(extraName, value);
-    }
-
-    private static string FormatShortcutCreatedButHideFailed(
-        ShortcutPreparationResult shortcutResult,
-        string hideError)
-    {
-        return $"{shortcutResult.Message} Но Android не смог скрыть приложение: {hideError}";
-    }
-
-    private sealed record ShortcutPreparationResult(
-        bool Succeeded,
-        bool HideImmediately,
-        string Message,
-        string? PreHideError = null)
-    {
-        public static ShortcutPreparationResult Failure(string message)
-        {
-            return new ShortcutPreparationResult(false, false, message);
-        }
     }
 
     private sealed record PackageSourceResolution(

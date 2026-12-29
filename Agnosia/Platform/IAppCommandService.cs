@@ -19,7 +19,6 @@ public interface IAppCommandService
 
     Task<OperationResult> ForceFreezeAsync(AppSnapshot app, CancellationToken cancellationToken = default);
 
-    Task<OperationResult> CreateShortcutAsync(AppSnapshot app, CancellationToken cancellationToken = default);
 
     Task<OperationResult> LaunchAsync(AppSnapshot app, CancellationToken cancellationToken = default);
 

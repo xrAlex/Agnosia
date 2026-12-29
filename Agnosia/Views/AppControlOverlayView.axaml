@@ -107,19 +107,6 @@
                                             </Grid>
                                         </Button>
 
-                                        <Button AutomationProperties.Name="{Binding CreateShortcutLabel, Converter={StaticResource LocalizationConverter}, ConverterParameter='String.App.Action.'}" Classes="compact-action app-dialog-action"
-                                                Command="{Binding CreateShortcutCommand}"
-                                                IsVisible="{Binding IsAgnosiaManaged}">
-                                            <Grid ColumnDefinitions="Auto,*"
-                                                  ColumnSpacing="7">
-                                                <PathIcon Classes="button-icon"
-                                                          Data="{StaticResource IconLaunchGeometry}" />
-                                                <TextBlock Grid.Column="1"
-                                                           Classes="button-label"
-                                                           Text="{Binding CreateShortcutLabel, Converter={StaticResource LocalizationConverter}, ConverterParameter='String.App.Action.'}" />
-                                            </Grid>
-                                        </Button>
-
                                         <Button AutomationProperties.Name="{Binding ForceFreezeLabel, Converter={StaticResource LocalizationConverter}, ConverterParameter='String.App.Action.'}" Classes="compact-action app-dialog-action"
                                                 Command="{Binding ForceFreezeCommand}"
                                                 IsVisible="{Binding IsAgnosiaManaged}"
@@ -159,7 +146,7 @@
                                                 <TextBlock Classes="app-dialog-setting-title"
                                                            Text="{Binding AgnosiaIsolationLabel, Converter={StaticResource LocalizationConverter}, ConverterParameter='String.App.Action.'}" />
                                                 <TextBlock Classes="app-dialog-setting-caption"
-                                                           Text="Управляется Agnosia и работает через ярлык" />
+                                                           Text="Запуск и заморозка через Agnosia и виджеты" />
                                             </StackPanel>
                                             <ToggleSwitch Grid.Column="1"
                                                           VerticalAlignment="Center"

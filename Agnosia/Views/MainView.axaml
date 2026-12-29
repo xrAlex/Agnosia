@@ -75,6 +75,14 @@
 
         <views:AppControlOverlayView Grid.Row="0" Grid.RowSpan="3" />
 
+        <TemplatedControl Grid.Row="0" Grid.RowSpan="3" IsVisible="{Binding IsWidgetSettingsOpen}">
+            <TemplatedControl.Template>
+                <ControlTemplate>
+                    <views:WidgetSettingsOverlayView />
+                </ControlTemplate>
+            </TemplatedControl.Template>
+        </TemplatedControl>
+
         <Grid Grid.Row="0"
               Grid.RowSpan="3"
               Background="{StaticResource AppOverlayScrimBrush}"

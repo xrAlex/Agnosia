@@ -18,7 +18,7 @@ public sealed class AppItemViewModelTests
         ICommand[] commands =
         [
             app.CloneCommand, app.MoveToWorkCommand, app.UninstallCommand, app.ToggleFrozenCommand,
-            app.ForceFreezeCommand, app.CreateShortcutCommand, app.LaunchCommand,
+            app.ForceFreezeCommand, app.LaunchCommand,
             app.ToggleInteractionAccessCommand, app.ToggleInternetAccessCommand, app.RevokeRuntimePermissionsCommand
         ];
         var notified = new HashSet<ICommand>();

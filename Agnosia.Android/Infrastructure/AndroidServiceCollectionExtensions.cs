@@ -28,6 +28,8 @@ internal static class AndroidServiceCollectionExtensions
         services.AddSingleton<IAndroidCommandHandler, QueryAppIconCommandHandler>();
         services.AddSingleton<IAndroidCommandHandler, QueryAppIconsCommandHandler>();
         services.AddSingleton<IAndroidCommandHandler, QueryAppsCommandHandler>();
+        services.AddSingleton<IAndroidCommandHandler, QueryWidgetAppsCommandHandler>();
+        services.AddSingleton<IAndroidCommandHandler, FreezeIsolatedAppsCommandHandler>();
         services.AddSingleton<IAndroidCommandHandler, QueryCrossProfilePackagesCommandHandler>();
         services.AddSingleton<IAndroidCommandHandler, QueryLogsCommandHandler>();
         services.AddSingleton<IAndroidCommandHandler, ClearLogsCommandHandler>();

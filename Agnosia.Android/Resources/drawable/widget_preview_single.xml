@@ -1,0 +1,14 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="48dp" android:height="48dp" android:gravity="center">
+        <vector android:width="48dp" android:height="48dp"
+            android:viewportWidth="48" android:viewportHeight="48">
+            <path android:fillColor="#8170D8" android:pathData="M24,1 A23,23 0,1 1,24 47 A23,23 0,1 1,24 1 Z" />
+            <path android:fillColor="#FFFFFF"
+                android:pathData="M12,15 Q12,12 15,12 H33 Q36,12 36,15 V27 Q36,30 33,30 H22 L14,36 V30 Q12,30 12,27 Z" />
+            <path android:strokeColor="#8170D8" android:strokeWidth="2.4" android:strokeLineCap="round"
+                android:pathData="M18,19 H30 M18,24 H26" />
+        </vector>
+    </item>
+    <item android:width="19dp" android:height="19dp" android:gravity="bottom|right"
+        android:drawable="@drawable/widget_frozen" />
+</layer-list>

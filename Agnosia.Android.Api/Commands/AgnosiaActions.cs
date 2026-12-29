@@ -7,6 +7,7 @@ public static class AgnosiaActions
     public const string FinalizeProvision = "agnosia.action.FINALIZE_PROVISION";
     public const string ProfilePing = "agnosia.action.TRY_START_SERVICE";
     public const string QueryApps = "agnosia.action.QUERY_APPS";
+    public const string QueryWidgetApps = "agnosia.action.QUERY_WIDGET_APPS";
     public const string QueryAppIcon = "agnosia.action.QUERY_APP_ICON";
     public const string QueryAppIcons = "agnosia.action.QUERY_APP_ICONS";
     public const string QueryLogs = "agnosia.action.QUERY_LOGS";
@@ -26,16 +27,12 @@ public static class AgnosiaActions
     public const string InstallPackage = "agnosia.action.INSTALL_PACKAGE";
     public const string UninstallPackage = "agnosia.action.UNINSTALL_PACKAGE";
     public const string FreezePackage = "agnosia.action.FREEZE_PACKAGE";
+    public const string FreezeIsolatedApps = "agnosia.action.FREEZE_ISOLATED_APPS";
     public const string UnfreezePackage = "agnosia.action.UNFREEZE_PACKAGE";
     public const string RevokeRuntimePermissions = "agnosia.action.REVOKE_RUNTIME_PERMISSIONS";
     public const string SetLockdownEnabled = "agnosia.action.SET_LOCKDOWN_ENABLED";
     public const string SetLockdownInternetAccess = "agnosia.action.SET_LOCKDOWN_INTERNET_ACCESS";
     public const string UnfreezeAndLaunch = "agnosia.action.UNFREEZE_AND_LAUNCH";
-    public const string PrepareHiddenShortcut = "agnosia.action.PREPARE_HIDDEN_SHORTCUT";
-    public const string CreateHiddenShortcut = "agnosia.action.CREATE_HIDDEN_SHORTCUT";
-    public const string LaunchHiddenAppShortcut = "agnosia.action.LAUNCH_HIDDEN_APP_SHORTCUT";
-    public const string LaunchAppProxy = "agnosia.action.LAUNCH_APP_PROXY";
-    public const string ShortcutPinned = "agnosia.action.SHORTCUT_PINNED";
     public const string SetCrossProfileInteraction = "agnosia.action.SET_CROSS_PROFILE_INTERACTION";
     public const string StartFileShuttleParentToWork = "agnosia.action.START_FILE_SHUTTLE_PARENT_TO_WORK";
     public const string StartFileShuttleWorkToParent = "agnosia.action.START_FILE_SHUTTLE_WORK_TO_PARENT";
@@ -48,6 +45,7 @@ public static class AgnosiaActions
         ConnectCommandProvider,
         ProfilePing,
         QueryApps,
+        QueryWidgetApps,
         QueryAppIcon,
         QueryAppIcons,
         QueryLogs,
@@ -67,14 +65,12 @@ public static class AgnosiaActions
         InstallPackage,
         UninstallPackage,
         FreezePackage,
+        FreezeIsolatedApps,
         UnfreezePackage,
         RevokeRuntimePermissions,
         SetLockdownEnabled,
         SetLockdownInternetAccess,
         UnfreezeAndLaunch,
-        PrepareHiddenShortcut,
-        CreateHiddenShortcut,
-        LaunchAppProxy,
         SetCrossProfileInteraction,
         StartFileShuttleParentToWork,
         SynchronizePreference
@@ -92,6 +88,7 @@ public static class AgnosiaActions
         FinalizeProvision,
         ProfilePing,
         QueryApps,
+        QueryWidgetApps,
         QueryAppIcon,
         QueryAppIcons,
         QueryLogs,
@@ -111,14 +108,12 @@ public static class AgnosiaActions
         InstallPackage,
         UninstallPackage,
         FreezePackage,
+        FreezeIsolatedApps,
         UnfreezePackage,
         RevokeRuntimePermissions,
         SetLockdownEnabled,
         SetLockdownInternetAccess,
-        PrepareHiddenShortcut,
-        CreateHiddenShortcut,
         UnfreezeAndLaunch,
-        LaunchAppProxy,
         SetCrossProfileInteraction,
         StartFileShuttleParentToWork,
         StartFileShuttleWorkToParent,

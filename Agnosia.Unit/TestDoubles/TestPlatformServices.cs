@@ -80,8 +80,6 @@ public sealed class TestPlatformServices :
 
     public Func<AppSnapshot, CancellationToken, Task<OperationResult>>? ForceFreezeHandler { get; set; }
 
-    public Func<AppSnapshot, CancellationToken, Task<OperationResult>>? CreateShortcutHandler { get; set; }
-
     public Func<AppSnapshot, CancellationToken, Task<OperationResult>>? LaunchHandler { get; set; }
 
     public Func<AppSnapshot, bool, CancellationToken, Task<OperationResult>>? SetLockdownInternetAccessHandler { get; set; }
@@ -115,8 +113,6 @@ public sealed class TestPlatformServices :
 
     public List<string> AppCommandCalls { get; } = [];
 
-    public List<AppSnapshot> CreateShortcutRequests { get; } = [];
-
     public List<AppSnapshot> LaunchRequests { get; } = [];
 
     public List<(AppSnapshot App, bool Blocked)> SetLockdownInternetAccessRequests { get; } = [];
@@ -135,7 +131,6 @@ public sealed class TestPlatformServices :
 
     public OperationResult? SettingsSyncResult { get; set; }
     public int OpenDocumentsUiRequests { get; private set; }
-    public int PinFileShuttleShortcutRequests { get; private set; }
     public int ModuleLoadCount { get; private set; }
     public Func<CancellationToken, Task<IReadOnlyList<AgnosiaModuleSnapshot>>>? LoadModulesHandler { get; set; }
     public List<(AgnosiaModuleKind Module, bool Enabled)> SetModuleEnabledRequests { get; } = [];
@@ -330,15 +325,6 @@ public sealed class TestPlatformServices :
             : ForceFreezeHandler(app, cancellationToken);
     }
 
-    public Task<OperationResult> CreateShortcutAsync(AppSnapshot app, CancellationToken cancellationToken = default)
-    {
-        CreateShortcutRequests.Add(app);
-
-        return CreateShortcutHandler is null
-            ? Task.FromResult(DefaultOperationResult)
-            : CreateShortcutHandler(app, cancellationToken);
-    }
-
     public Task<OperationResult> LaunchAsync(AppSnapshot app, CancellationToken cancellationToken = default)
     {
         LaunchRequests.Add(app);
@@ -407,12 +393,6 @@ public sealed class TestPlatformServices :
         return Task.FromResult(DefaultOperationResult);
     }
 
-    public Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default)
-    {
-        PinFileShuttleShortcutRequests++;
-        return Task.FromResult(DefaultOperationResult);
-    }
-
     public Task<IReadOnlyList<AgnosiaModuleSnapshot>> LoadModulesAsync(CancellationToken cancellationToken = default)
     {
         ModuleLoadCount++;
@@ -458,7 +438,8 @@ internal static class TestWorkspaceFactory
 {
     public static DashboardWorkspaceViewModel Create(
         TestPlatformServices? services = null,
-        Func<TimeSpan, CancellationToken, Task>? delayAsync = null)
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        ISettingsPlatformService? settings = null)
     {
         services ??= new TestPlatformServices();
 
@@ -487,7 +468,7 @@ internal static class TestWorkspaceFactory
             services,
             services,
             services,
-            services,
+            settings ?? services,
             services,
             new BoundedAppEventLogService(),
             InvokeImmediatelyAsync,

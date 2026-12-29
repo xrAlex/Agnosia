@@ -23,11 +23,9 @@ internal enum AndroidCommandKind
     RevokeRuntimePermissions,
     SetLockdownEnabled,
     SetLockdownInternetAccess,
-    PrepareHiddenShortcut,
-    CreateHiddenShortcut,
-    UnfreezeAndLaunch,
-    LaunchAppProxy,
-    SetCrossProfileInteraction,
+    // Keep existing command values stable across updates.
+    UnfreezeAndLaunch = 23,
+    SetCrossProfileInteraction = 25,
     StartFileShuttleParentToWork,
     StartFileShuttleWorkToParent,
     SynchronizePreference,
@@ -37,5 +35,7 @@ internal enum AndroidCommandKind
     ConnectCommandProvider,
     QueryAppPermissions,
     ConfigureWorkKeyboard,
-    QueryAppRisk
+    QueryAppRisk,
+    QueryWidgetApps,
+    FreezeIsolatedApps
 }

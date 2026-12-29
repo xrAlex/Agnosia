@@ -20,6 +20,7 @@ public static class AndroidCommandContract
     public const string ExtraApk = "apk";
     public const string ExtraSplitApks = "split_apks";
     public const string ExtraReuseExistingWorkCopy = "reuse_existing_work_copy";
+    public const string ExtraAfterInstall = "after_install";
     public const string ExtraSourceVersionCode = "source_version_code";
     public const string ExtraSelectedApkId = "selected_apk_id";
     public const string ExtraSelectedApkPersonalCopy = "selected_apk_personal_copy";
@@ -33,10 +34,6 @@ public static class AndroidCommandContract
     public const string ExtraFileShuttleCallbackMessenger = "file_shuttle_callback_messenger";
     public const string ExtraLaunchPackageName = "packageName";
     public const string ExtraLaunchDisplayName = "displayName";
-    public const string ExtraShortcutTargetActivity = "targetActivity";
-    public const string ExtraShortcutLabel = "label";
-    public const string ExtraShortcutIconBase64 = "iconBase64";
-    public const string ExtraShortcutToken = "shortcutToken";
     public const string ExtraTrigger = "trigger";
     public const string ExtraQueryOffset = "query_offset";
     public const string ExtraQueryLimit = "query_limit";
@@ -62,13 +59,14 @@ public static class AndroidCommandContract
     public const string ResultIsProfileOwner = "is_profile_owner";
     public const string ResultAppVersionCode = "app_version_code";
     public const string ResultAppVersionName = "app_version_name";
-    public const string ResultHideImmediately = "hide_immediately";
     public const string ResultWorkCopyWasManuallyVisible = "work_copy_was_manually_visible";
-    public const string ResultPreHideSucceeded = "pre_hide_succeeded";
     public const string ResultLaunchJson = "launch_json";
     public const string ResultToggleSuccess = "toggle_success";
     public const string ResultError = "error";
     public const string ExtraParentFrozenCallback = "parent_frozen_callback";
+    public const string ExtraWidgetHideFailure = "widget_hide_failure_callback";
+    public const string ExtraWidgetHideConfirmed = "widget_hide_confirmed_callback";
+    public const string ExtraWidgetProfileCallback = "widget_profile_callback";
     public const string ExtraLaunchAcknowledgement = "launch_acknowledgement";
     public const string ResultLaunchAttemptSucceeded = "launch_attempt_succeeded";
     public const string ExtraCallbackPackage = "callback_package";

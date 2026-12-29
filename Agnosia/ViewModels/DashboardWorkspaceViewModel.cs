@@ -709,6 +709,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         _initialized = true;
         OnboardingCompleted = await _onboardingService.LoadOnboardingCompletedAsync();
         await RefreshDashboardAsync(false);
+        TryNavigateFromWidget();
         if (!OnboardingCompleted)
         {
             await AdvanceOnboardingAsync(CancellationToken.None);
@@ -718,6 +719,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
 
     public void HandlePrimaryActivityResumed()
     {
+        if (!TryNavigateFromWidget()) ResumeWidgetSettings();
         if (IsAppControlWindowOpen && SelectedApp is { IsPermissionDetailsExpanded: true } app)
             _ = app.Permissions.RefreshCommand.ExecuteAsync(null);
         var pendingResumePermissionKind = _pendingResumePermissionKind;
@@ -953,14 +955,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             () => _settingsService.OpenDocumentsUiAsync(), "DocumentsUiOpened", "DocumentsUiOpenFailed");
     }
 
-    internal Task PinFileShuttleShortcutAsync(AgnosiaModuleViewModel module)
-    {
-        if (SelectedModule != module || !module.CanOpenDocumentsUi) return Task.CompletedTask;
-        return RunFileShuttleActionAsync(module, "Запрашиваем ярлык File Shuttle…",
-            () => _settingsService.PinFileShuttleShortcutAsync(),
-            "Запрос отправлен лаунчеру.", "Не удалось запросить ярлык File Shuttle.");
-    }
-
     private async Task RunFileShuttleActionAsync(AgnosiaModuleViewModel module, string progress,
         Func<Task<OperationResult>> action, string success, string failure)
     {
@@ -1001,6 +995,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
     {
         // Follow the overlay stacking order in MainView, closing only the top layer.
         if (IsWorkProfileRecoveryVisible) DismissWorkProfileRecovery();
+        else if (IsWidgetSettingsOpen) CloseWidgetSettings();
         else if (IsOnboardingVisible) return false;
         else if (IsAppControlWindowOpen) CloseAppControl();
         else if (IsModuleDetailsOpen) CloseModuleDetailsCore();
@@ -1410,7 +1405,7 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             snapshot => _appCommandService.SetFrozenAsync(snapshot, hidden),
             app.IsAgnosiaManaged ? "Restored" : "Hidden",
             refreshOnSuccess: false,
-            // Shortcut creation and keyboard setup can fail after Android changed visibility.
+            // Keyboard setup can fail after Android changed visibility.
             refreshOnFailure: true,
             updateLocalSnapshot: snapshot => snapshot with { IsHidden = hidden, IsIsolationEnabled = hidden });
     }
@@ -1423,15 +1418,6 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
             "ForceHidden",
             refreshOnSuccess: false,
             updateLocalSnapshot: snapshot => snapshot with { IsHidden = true, IsIsolationEnabled = true });
-    }
-
-    internal Task CreateShortcutAsync(AppItemViewModel app)
-    {
-        // Preparing shortcut metadata re-hides a temporarily visible work app before pinning.
-        var mayHide = app.Snapshot is { Profile: ProfileKind.Work, IsSystem: false };
-        return RunAppOperationAsync(app, snapshot => _appCommandService.CreateShortcutAsync(snapshot),
-            "ShortcutRequested", refreshOnSuccess: false, refreshOnFailure: mayHide,
-            updateLocalSnapshot: mayHide ? snapshot => snapshot with { IsHidden = true } : null);
     }
 
     internal Task LaunchAsync(AppItemViewModel app)
@@ -1719,6 +1705,8 @@ public partial class DashboardWorkspaceViewModel : ObservableObject
         _personalApps = UpdateAppItems(snapshot.PersonalApps, retainedKeys);
         _workApps = UpdateAppItems(snapshot.WorkApps, retainedKeys);
         DisposeStaleAppItems(retainedKeys);
+        BindWidgetAppItems();
+        OpenPendingWidgetApp(inventoryRefreshed: true);
         StartBackgroundRiskChecks();
         if (SelectedApp is { ShowRiskSection: true } selected &&
             selected.Snapshot.PrivacyReport is { } current &&

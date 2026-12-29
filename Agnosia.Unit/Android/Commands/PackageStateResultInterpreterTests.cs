@@ -9,6 +9,17 @@ public sealed class PackageStateResultInterpreterTests
     private const string PackageName = "com.example.notes";
 
     [Fact]
+    public void Failed_hide_is_preserved_across_transport_and_never_confirms_manual_visibility()
+    {
+        var result = CreateSuccess(new PackageStateResult(PackageName, true, false, "active",
+            AwaitingHide: true, HidePending: true, HideFailed: true));
+        var snapshot = PackageStateResultInterpreter.ReadSnapshot(result, PackageName);
+        Assert.True(snapshot.HidePending);
+        Assert.True(snapshot.HideFailed);
+        Assert.False(snapshot.ConfirmsManualVisibility(false));
+    }
+
+    [Fact]
     public void ReadSnapshot_ReturnsPersistedLaunchIdentityAndRecoveryAcknowledgement()
     {
         var result = CreateSuccess(new PackageStateResult(

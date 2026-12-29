@@ -15,7 +15,6 @@ global using Agnosia.Android.Modules;
 global using Agnosia.Android.Packages;
 global using Agnosia.Android.Permissions;
 global using Agnosia.Android.Platform;
-global using Agnosia.Android.Shortcuts;
 global using Agnosia.Android.Storage;
 global using Agnosia.Android.Vpn;
 global using Agnosia.Infrastructure;

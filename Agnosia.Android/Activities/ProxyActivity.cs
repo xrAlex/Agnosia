@@ -1,12 +1,9 @@
-using Agnosia.Android.Commands.Transports;
 using Agnosia.Android.Infrastructure;
 using Agnosia.Android.Receivers;
 using Agnosia.Android.Services;
-using Agnosia.Models;
 using Android.App.Admin;
 using Android.Content;
 using Android.Content.PM;
-using Android.Net;
 using Android.OS;
 using Exception = System.Exception;
 using Log = Agnosia.Android.Api.Logging.AgnosiaLog;
@@ -16,29 +13,20 @@ namespace Agnosia.Android.Activities;
 [Activity(
     Name = "com.agnosia.app.ProxyActivity",
     Theme = "@style/Agnosia.ProxyTheme",
-    Exported = true,
+    Exported = false,
     ExcludeFromRecents = true,
     TaskAffinity = "",
     LaunchMode = LaunchMode.SingleTask)]
-[IntentFilter(
-[
-    AgnosiaActions.LaunchAppProxy
-], Categories = [Intent.CategoryDefault])]
 public sealed class ProxyActivity : Activity
 {
+    internal const string LaunchAction = "com.agnosia.app.WORK_LAUNCH";
     private const string LogTag = "AgnosiaProxyActivity";
     private const int LaunchResolveAttempts = 12;
     private const int LaunchResolveDelayMilliseconds = 120;
 
-    private sealed record LaunchFlow(
-        HiddenAppLaunchRequest Request,
-        Intent? Source,
-        AndroidAppLaunchResult InitialResult,
-        CancellationToken Token,
-        StandaloneActivityCommandHost Commands);
+    private sealed record LaunchFlow(AndroidAppLaunchResult Request, Intent Source, CancellationToken Token);
 
     private CancellationTokenSource? _flowCts;
-    private LaunchFlow? _activeFlow;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -63,42 +51,20 @@ public sealed class ProxyActivity : Activity
         base.OnDestroy();
     }
 
-    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
-    {
-        base.OnActivityResult(requestCode, resultCode, data);
-        Log.Debug(
-            LogTag,
-            $"Proxy activity result received. requestCode={requestCode}, result={resultCode}, activePackage={_activeFlow?.Request.PackageName ?? "<none>"}, hasData={data is not null}.");
-        _activeFlow?.Commands.OnActivityResult(requestCode, resultCode, data);
-    }
-
     private void StartProxyFlow(Intent? source)
     {
-        var accepted = HiddenAppShortcutManager.TryGetLaunchRequest(source, out var request);
-        var initialResult = AndroidAppLaunchResult.TryRead(source, out var existingResult)
-            ? existingResult
-            : AndroidAppLaunchResult.CommandReceived(request.PackageName, request.DisplayName);
-        _flowCts = new CancellationTokenSource();
-        var token = _flowCts.Token;
-        var flow = new LaunchFlow(request, source,
-            accepted ? initialResult.WithDisplayName(request.DisplayName) : initialResult,
-            token, new StandaloneActivityCommandHost(this, () => token));
-        _activeFlow = flow;
-        if (!accepted)
+        if (source?.Action != LaunchAction || !AgnosiaUtilities.IsProfileOwner(this)
+            || !AuthenticationUtility.CheckIntent(source) || !AndroidAppLaunchResult.TryRead(source, out var request)
+            || string.IsNullOrWhiteSpace(request.PackageName) || request.Stage != AndroidAppLaunchStage.CommandReceived)
         {
-            Log.Warn(LogTag, $"Proxy launch request rejected. action={source?.Action ?? "<none>"}.");
-            FinishWithLaunchResult(flow,
-                initialResult.Fail(
-                    AndroidAppLaunchStage.CommandReceived,
-                    AndroidAppLaunchIssueKind.InvalidRequest,
-                    "proxy_request_rejected"),
-                false);
+            Log.Warn(LogTag, "Rejected invalid internal work launch.");
+            SetResult(Result.Canceled);
+            Finish();
             return;
         }
 
-        Log.Debug(
-            LogTag,
-            $"Proxy launch request accepted. package={request.PackageName}, displayName={request.DisplayName}.");
+        _flowCts = new CancellationTokenSource();
+        var flow = new LaunchFlow(request, source, _flowCts.Token);
         _ = Task.Run(() => RunProxyFlowAsync(flow));
     }
 
@@ -107,19 +73,13 @@ public sealed class ProxyActivity : Activity
         var request = flow.Request;
         var requestIntent = flow.Source;
         var cancellationToken = flow.Token;
-        var launchResult = flow.InitialResult;
+        var launchResult = request;
         TemporaryPackageVisibilityTransaction? visibilityTransaction = null;
         HiddenAppSessionState? reservedSession = null;
         IDisposable? operationLease = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!AgnosiaUtilities.IsProfileOwner(this))
-            {
-                await PrepareVpnIfNeededAndForwardAsync(flow).ConfigureAwait(false);
-                return;
-            }
-
             if (AndroidSystemApi.GetDevicePolicyManager(this) is not { } policyManager)
             {
                 FinishWithLaunchResult(flow,
@@ -144,7 +104,7 @@ public sealed class ProxyActivity : Activity
                 .ConfigureAwait(false);
 
             cancellationToken.ThrowIfCancellationRequested();
-            var direct = requestIntent?.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false) == true;
+            var direct = requestIntent.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false);
             bool wasHidden;
             try
             {
@@ -377,150 +337,6 @@ public sealed class ProxyActivity : Activity
         }
     }
 
-    private async Task PrepareVpnIfNeededAndForwardAsync(LaunchFlow flow)
-    {
-        var request = flow.Request;
-        var cancellationToken = flow.Token;
-        try
-        {
-            if (WorkProfileLaunchPreflight.TryCreateFailure(this, flow.InitialResult) is { } preflightFailure)
-            {
-                preflightFailure.Log(LogTag);
-                FinishWithLaunchResult(flow, preflightFailure, true);
-                return;
-            }
-
-            var isSystem = IsSystemWorkProfileRequest(request);
-            var plan = isSystem
-                ? WorkAppLaunchPlan.Direct
-                : await WorkProfileLaunchPreflight.ReadLaunchPlanAsync(
-                    ServiceRegistry.GetRequiredService<AndroidCommandCenter>().WithActivityTransport(
-                        new ActivityCommandTransport(new AndroidActivityCommandGateway(() => flow.Commands))),
-                    request.PackageName, cancellationToken).ConfigureAwait(false);
-            if (!plan.Result.Succeeded)
-            {
-                FinishForwardedLaunch(flow, plan.Result);
-                return;
-            }
-            if (!plan.Isolated)
-            {
-                Log.Debug(LogTag, $"Shortcut launch without isolation or VPN Guard for {request.PackageName}.");
-                var directResult = await ForwardLaunchToManagedProfileAsync(
-                        request,
-                        isolated: false,
-                        launchId: Guid.NewGuid().ToString("N"),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                FinishForwardedLaunch(flow, directResult);
-                return;
-            }
-
-            var vpnRestoreOwnershipCoordinator =
-                ServiceRegistry.GetRequiredService<VpnRestoreOwnershipCoordinator>();
-            var launchResult = await vpnRestoreOwnershipCoordinator.ExecuteLaunchAsync(
-                    request.PackageName,
-                    (scope, token) => WorkLaunchVpnTransaction.ExecuteAsync(
-                        _ => Task.FromResult(AndroidVpnAutomationApi.CheckRestoreBeforeTakeover(this)),
-                        takeoverToken => PrepareShortcutVpnTakeoverAsync(flow, scope, takeoverToken),
-                        launchToken => ForwardLaunchToManagedProfileAfterPreflightAsync(flow, scope, launchToken),
-                        scope.RollbackAsync,
-                        () => scope.AcquiredRestoreObligation,
-                        token),
-                    () => WorkAppFrozenHandler.RollbackFailedWorkLaunchAsync(
-                        this,
-                        $"shortcut_launch_rollback:{request.PackageName}",
-                        LogTag),
-                    cancellationToken)
-                .ConfigureAwait(false);
-            FinishForwardedLaunch(flow, launchResult);
-        }
-        catch (System.OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            Log.Debug(
-                LogTag,
-                $"Shortcut launch flow canceled because the proxy activity is finishing. package={request.PackageName}.");
-        }
-        catch (Exception exception)
-        {
-            Log.Error(LogTag, $"Failed to launch work app from shortcut: {exception}");
-            ShowErrorAndFinish(flow, "Не удалось запустить приложение по ярлыку Agnosia.");
-        }
-    }
-
-    private async Task<WorkLaunchVpnTakeoverResult> PrepareShortcutVpnTakeoverAsync(
-        LaunchFlow flow,
-        VpnRestoreLaunchScope scope,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var storage = ServiceRegistry.GetRequiredService<LocalStorageManager>();
-        if (scope.HasInheritedRestoreObligation)
-        {
-            Log.Info(LogTag, "Shortcut launch inherited VPN restore ownership.");
-            return WorkLaunchVpnTakeoverResult.NotRequired(
-                OperationResult.Success("VPN уже отключен предыдущей сессией Agnosia."));
-        }
-
-        if (!storage.GetBoolean(StorageKeys.DisableVpnBeforeWorkLaunch))
-        {
-            Log.Debug(LogTag, "Disable-VPN-before-shortcut-launch is disabled in settings.");
-            return WorkLaunchVpnTakeoverResult.NotRequired(OperationResult.Success(string.Empty));
-        }
-
-        Log.Info(LogTag, $"VPN Guard is enabled for shortcut launch. package={flow.Request.PackageName}.");
-        if (!PersonalVpnPresence.IsActive(this))
-        {
-            Log.Info(LogTag, "Shortcut launch: no active VPN detected.");
-            return WorkLaunchVpnTakeoverResult.NotRequired(OperationResult.Success(string.Empty));
-        }
-
-        if (storage.VpnAutoRestoreEnabled) scope.MarkRestoreRequired();
-        var prepareIntent = VpnService.Prepare(this);
-        if (prepareIntent is not null)
-        {
-            Log.Info(LogTag, "Shortcut launch: Android confirmation is required for VPN control.");
-            var consent = await flow.Commands.RequestConsentAsync(prepareIntent, cancellationToken).ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-            if (consent.ResultCode != Result.Ok)
-                return WorkLaunchVpnTakeoverResult.Acquired(
-                    OperationResult.Failure("Android не выдал Agnosia временное управление VPN."));
-        }
-
-        if (!PersonalVpnPresence.IsActive(this))
-        {
-            if (scope.AcquiredRestoreObligation) OverlayVpnService.ShowOverlay(this);
-            Log.Debug(LogTag, "Shortcut launch: active VPN was cleared while preparing VPN control.");
-            return WorkLaunchVpnTakeoverResult.Acquired(OperationResult.Success("VPN отключен."));
-        }
-
-        var vpnDisconnectBaseline = AndroidVpnApi.GetVisibleVpnNetworkHandles(this);
-        var result = await TransientVpnDisconnectService.DisconnectPreparedVpnAsync(this, cancellationToken)
-            .ConfigureAwait(false);
-        if (!result.Succeeded)
-            return WorkLaunchVpnTakeoverResult.Acquired(result);
-
-        if (AndroidVpnApi.IsVpnActive(this, vpnDisconnectBaseline))
-            return WorkLaunchVpnTakeoverResult.Acquired(
-                OperationResult.Failure(
-                    "VPN все еще активен в личном профиле. Сторонний клиент мог сразу подключиться снова."));
-
-        if (scope.AcquiredRestoreObligation) OverlayVpnService.ShowOverlay(this);
-        return WorkLaunchVpnTakeoverResult.Acquired(OperationResult.Success("VPN отключен."));
-    }
-
-    private Task<OperationResult> ForwardLaunchToManagedProfileAfterPreflightAsync(
-        LaunchFlow flow,
-        VpnRestoreLaunchScope scope,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        var failure = WorkProfileLaunchPreflight.TryCreateFailure(this, flow.InitialResult);
-        return failure is null
-            ? ForwardLaunchToManagedProfileAsync(flow.Request, isolated: true, scope.LaunchId, cancellationToken,
-                scope.MarkLaunchDispatched)
-            : Task.FromResult(failure.ToOperationResult());
-    }
-
     private void LaunchVisibleSystemPackage(LaunchFlow flow)
     {
         var request = flow.Request;
@@ -528,7 +344,7 @@ public sealed class ProxyActivity : Activity
         if (launchIntent is null)
         {
             FinishWithLaunchResult(flow,
-                flow.InitialResult.Fail(
+                flow.Request.Fail(
                     AndroidAppLaunchStage.CommandReceived,
                     AndroidAppLaunchIssueKind.MissingLauncherActivity,
                     "system_work_app_launchIntent=null"),
@@ -540,14 +356,14 @@ public sealed class ProxyActivity : Activity
         {
             if (flow.Token.IsCancellationRequested)
             {
-                FinishWithLaunchResult(flow, CancelledResult(flow.InitialResult), false);
+                FinishWithLaunchResult(flow, CancelledResult(flow.Request), false);
                 return;
             }
             try
             {
                 StartActivity(launchIntent);
                 FinishWithLaunchResult(flow,
-                    flow.InitialResult.WithStage(
+                    flow.Request.WithStage(
                         AndroidAppLaunchStage.StartActivityAttempted,
                         "system_work_app_direct_launch"),
                     false);
@@ -555,7 +371,7 @@ public sealed class ProxyActivity : Activity
             catch (Exception exception)
             {
                 FinishWithLaunchResult(flow,
-                    flow.InitialResult.Fail(
+                    flow.Request.Fail(
                         AndroidAppLaunchStage.StartActivityFailedWithException,
                         AndroidAppLaunchResult.ClassifyStartActivityException(exception),
                         exception.ToString()),
@@ -577,74 +393,14 @@ public sealed class ProxyActivity : Activity
         }
     }
 
-    private async Task<OperationResult> ForwardLaunchToManagedProfileAsync(
-        HiddenAppLaunchRequest request,
-        bool isolated,
-        string? launchId,
-        CancellationToken cancellationToken,
-        Action? beforeStart = null)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        launchId ??= Guid.NewGuid().ToString("N");
-
-        var proxyIntent = HiddenAppShortcutManager.CreateInternalLaunchIntent(request.PackageName, request.DisplayName);
-        proxyIntent.PutExtra(AndroidCommandContract.ExtraIsSystem, IsSystemWorkProfileRequest(request));
-        proxyIntent.PutExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, !isolated);
-        if (isolated)
-        {
-            if (string.IsNullOrWhiteSpace(launchId))
-                return OperationResult.Failure("Agnosia не создала идентификатор восстановления VPN.");
-            proxyIntent.PutExtra(
-                AndroidCommandContract.ExtraParentFrozenCallback,
-                AgnosiaPendingIntentFactory.CreateWorkAppFrozenBroadcastPendingIntent(
-                    this,
-                    typeof(WorkAppFrozenReceiver),
-                    request.PackageName,
-                    launchId));
-        }
-        proxyIntent.PutExtra(AndroidCommandContract.ExtraCallbackLaunchId, launchId);
-        AgnosiaUtilities.TransferIntentToProfile(this, proxyIntent);
-
-        var dispatch = new QueuedWorkLaunch(RunOnUiThread, () =>
-        {
-            beforeStart?.Invoke();
-            StartActivity(proxyIntent);
-        }, cancellationToken);
-        try
-        {
-            // Flow cancellation can withdraw the UI action, but must not unregister an in-flight acknowledgement.
-            return await AndroidWorkLaunchAcknowledgement.SendAndWaitAsync(this, proxyIntent,
-                request.PackageName, launchId, dispatch.SendAsync, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (WorkLaunchUnconfirmedException) when (dispatch.TryWithdraw())
-        {
-            return OperationResult.Failure("Android не успел отправить команду запуска.");
-        }
-    }
-
-    private void FinishForwardedLaunch(LaunchFlow flow, OperationResult result)
-    {
-        if (result.Succeeded)
-        {
-            RunOnUiThread(() =>
-            {
-                if (!flow.Token.IsCancellationRequested) Finish();
-            });
-            return;
-        }
-
-        ShowErrorAndFinish(flow, result.Message);
-    }
-
     private void CancelPendingFlow()
     {
-        _activeFlow = null;
         _flowCts?.Cancel();
         _flowCts?.Dispose();
         _flowCts = null;
     }
 
-    private Intent? CreateLaunchIntent(HiddenAppLaunchRequest request)
+    private Intent? CreateLaunchIntent(AndroidAppLaunchResult request)
     {
         // Resolve in the work profile after unfreezing. An update may have renamed the entry point.
         var launchIntent = PackageManager?.GetLaunchIntentForPackage(request.PackageName);
@@ -661,7 +417,7 @@ public sealed class ProxyActivity : Activity
     }
 
     private AndroidAppLaunchResult TryHideImmediately(
-        HiddenAppLaunchRequest request,
+        AndroidAppLaunchResult request,
         string reason,
         AndroidAppLaunchResult launchResult,
         TemporaryPackageVisibilityTransaction? visibilityTransaction,
@@ -787,10 +543,9 @@ public sealed class ProxyActivity : Activity
         result.Fail(result.Stage, AndroidAppLaunchIssueKind.StartActivityException,
             "proxy_flow_cancelled", "Запуск приложения отменён.");
 
-    private bool IsSystemWorkProfileRequest(HiddenAppLaunchRequest request)
+    private bool IsSystemWorkProfileRequest(AndroidAppLaunchResult request)
     {
-        return request.IsSystem
-               || AndroidWorkProfilePackageClassifier.IsSystemPackage(PackageManager, request.PackageName);
+        return AndroidWorkProfilePackageClassifier.IsSystemPackage(PackageManager, request.PackageName);
     }
 
     private void FinishWithLaunchResult(LaunchFlow flow, AndroidAppLaunchResult result, bool showToast)
@@ -810,7 +565,7 @@ public sealed class ProxyActivity : Activity
         {
             if (AgnosiaUtilities.IsProfileOwner(this))
                 AndroidWorkLaunchAcknowledgement.SendResult(this, flow.Source, result.ToOperationResult());
-            // The original sender still needs its acknowledgement, but a newer shortcut owns the UI.
+            // The original sender still needs its acknowledgement, but only the current launch owns the UI.
             if (flow.Token.IsCancellationRequested) return;
             if (showToast || !result.Succeeded) Toast.MakeText(this, result.Message, ToastLength.Long)?.Show();
 

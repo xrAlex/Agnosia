@@ -38,7 +38,9 @@
     <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
         <Compile Remove="**\*.cs"/>
         <Compile Include="Activities\HiddenAppLaunchPreflight.cs"/>
-        <Compile Include="Shortcuts\HiddenAppShortcutModels.cs"/>
+        <Compile Include="Widgets\WidgetApps.cs"/>
+        <Compile Include="Widgets\WidgetActionGate.cs"/>
+        <Compile Include="Widgets\WidgetProfileReads.cs"/>
         <Compile Include="Activities\NewPackageInstallRecovery.cs"/>
         <Compile Include="Activities\PackageCopyPreflight.cs"/>
         <Compile Include="Activities\PackageInstallerFeedback.cs"/>
@@ -99,6 +101,8 @@
         <Compile Include="Commands\Handlers\QueryAppIconCommandHandler.cs"/>
         <Compile Include="Commands\Handlers\QueryAppIconsCommandHandler.cs"/>
         <Compile Include="Commands\Handlers\QueryAppsCommandHandler.cs"/>
+        <Compile Include="Commands\Handlers\QueryWidgetAppsCommandHandler.cs"/>
+        <Compile Include="Commands\Handlers\FreezeIsolatedAppsCommandHandler.cs"/>
         <Compile Include="Commands\Handlers\QueryCrossProfilePackagesCommandHandler.cs"/>
         <Compile Include="Commands\Handlers\QueryLogsCommandHandler.cs"/>
         <Compile Include="Commands\Handlers\ClearLogsCommandHandler.cs"/>

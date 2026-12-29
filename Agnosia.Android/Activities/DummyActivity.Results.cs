@@ -182,7 +182,7 @@ public sealed partial class DummyActivity
     private async Task CompleteSuccessfulInstallAsync(string? packageName, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(packageName)
-            || !await WaitForPackageAvailableAsync(packageName, cancellationToken, includeHidden: true).ConfigureAwait(false))
+            || !await WaitForPackageAvailableAsync(packageName, cancellationToken).ConfigureAwait(false))
         {
             LogInstallPackageState(packageName, "success_but_unavailable");
             FinishWithError($"Android сообщил об успешной установке {packageName}, но приложение недоступно в этом профиле.");

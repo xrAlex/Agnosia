@@ -117,18 +117,24 @@ internal static class AndroidAppIconResolver
         }
     }
 
+    // Launcher icons are drawn at about 120 physical pixels on a typical phone.
+    // Do not replace the small catalogue icon in the work profile's shared cache.
+    internal static byte[]? TryRenderWidgetIcon(Context context, PackageManager packageManager,
+        ApplicationInfo app, string packageName) => TryRenderAppIcon(context, packageManager, app, packageName, 128);
+
     private static byte[]? TryRenderAppIcon(
         Context context,
         PackageManager packageManager,
         ApplicationInfo app,
-        string packageName)
+        string packageName,
+        int size = AppIconSizePixels)
     {
         try
         {
             using var drawable = TryGetApplicationIcon(packageManager, app) ?? ResolveLauncherIcon(context, packageName);
             if (drawable is null) return null;
 
-            using var bitmap = RenderAppIcon(drawable);
+            using var bitmap = RenderAppIcon(drawable, size);
             using var stream = new MemoryStream();
             bitmap.Compress(
                 Bitmap.CompressFormat.Png ?? throw new InvalidOperationException("PNG compress format is unavailable."),
@@ -239,15 +245,15 @@ internal static class AndroidAppIconResolver
         }
     }
 
-    private static Bitmap RenderAppIcon(Drawable drawable)
+    private static Bitmap RenderAppIcon(Drawable drawable, int size)
     {
         if (drawable is BitmapDrawable { Bitmap: { } existingBitmap })
-            return Bitmap.CreateScaledBitmap(existingBitmap, AppIconSizePixels, AppIconSizePixels, true)
+            return Bitmap.CreateScaledBitmap(existingBitmap, size, size, true)
                    ?? throw new InvalidOperationException("Android could not scale the app icon.");
 
         var bitmap = Bitmap.CreateBitmap(
-                         AppIconSizePixels,
-                         AppIconSizePixels,
+                         size,
+                         size,
                          Bitmap.Config.Argb8888 ??
                          throw new InvalidOperationException("ARGB8888 bitmap config is unavailable."))
                      ?? throw new InvalidOperationException("Android could not allocate the app icon bitmap.");

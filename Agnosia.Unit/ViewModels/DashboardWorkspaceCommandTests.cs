@@ -195,12 +195,6 @@ public sealed class DashboardWorkspaceCommandTests
             app => app.LaunchCommand.ExecuteAsync(null),
             (services, exception) => services.LaunchHandler = (_, _) => Throw(exception)),
         new(
-            "CreateShortcut",
-            "ShortcutRequested",
-            CreateWorkApp,
-            app => app.CreateShortcutCommand.ExecuteAsync(null),
-            (services, exception) => services.CreateShortcutHandler = (_, _) => Throw(exception)),
-        new(
             "ToggleFrozen",
             "Hidden",
             CreateWorkApp,

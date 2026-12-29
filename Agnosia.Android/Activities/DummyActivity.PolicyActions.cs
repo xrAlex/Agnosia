@@ -75,7 +75,9 @@ public sealed partial class DummyActivity
             AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.Mutation, TimeSpan.FromSeconds(30),
             System.Text.Json.JsonSerializer.Serialize(new Commands.Handlers.SetPackageHiddenRequest(
-                Intent?.GetStringExtra(AndroidCommandContract.ExtraPackage) ?? ""), CommandJsonContext.Default.SetPackageHiddenRequest));
+                Intent?.GetStringExtra(AndroidCommandContract.ExtraPackage) ?? "",
+                Intent?.GetBooleanExtra(AndroidCommandContract.ExtraAfterInstall, false) == true),
+                CommandJsonContext.Default.SetPackageHiddenRequest));
         var context = ServiceRegistry.GetRequiredService<AndroidCommandExecutionContextFactory>()
             .Create(this, this, envelope, AndroidCommandTransportKind.Activity, "dummy-activity");
         var result = await ServiceRegistry.GetRequiredService<AndroidCommandHandlerExecutor>()

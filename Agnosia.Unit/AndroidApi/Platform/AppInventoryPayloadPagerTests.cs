@@ -10,13 +10,14 @@ namespace Agnosia.Unit.AndroidApi.Platform;
 public sealed class AppInventoryPayloadPagerTests
 {
     [Fact]
-    public void Inventory_json_preserves_findings_and_evaluation_time()
+    public void Inventory_json_preserves_package_version_findings_and_evaluation_time()
     {
         var timestamp = new DateTimeOffset(2026, 9, 26, 11, 32, 0, TimeSpan.Zero);
         var model = new AppServiceModel
         {
             PackageName = "org.example.risk",
             Label = "Risk",
+            VersionCode = 4_294_967_301,
             PermissionRiskFindings = [new("CR-LOC-BG-01", AppPermissionRiskLevel.Critical,
                 [new("android.permission.INTERNET", AppPermissionRiskEvidenceState.Declared)])],
             PermissionRiskEvaluatedAtUtc = timestamp,
@@ -24,6 +25,7 @@ public sealed class AppInventoryPayloadPagerTests
         };
         var json = JsonSerializer.Serialize(new List<AppServiceModel> { model }, AndroidApiJsonContext.Default.ListAppServiceModel);
         var result = JsonSerializer.Deserialize(json, AndroidApiJsonContext.Default.ListAppServiceModel)![0];
+        Assert.Equal(model.VersionCode, result.VersionCode);
         Assert.Equal(timestamp, result.PermissionRiskEvaluatedAtUtc);
         Assert.Single(result.PermissionRiskFindings);
         Assert.Equal(model.PermissionRiskUnavailableChecks, result.PermissionRiskUnavailableChecks);

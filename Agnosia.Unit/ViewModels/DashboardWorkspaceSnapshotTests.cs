@@ -108,13 +108,13 @@ public sealed class DashboardWorkspaceSnapshotTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Inventory_started_before_a_freeze_cannot_restore_the_old_state(bool recreateShortcut)
+    public async Task Inventory_started_before_a_freeze_cannot_restore_the_old_state(bool force)
     {
-        var work = TestSnapshots.App(ProfileKind.Work) with { IsIsolationEnabled = recreateShortcut };
+        var work = TestSnapshots.App(ProfileKind.Work) with { IsIsolationEnabled = force };
         var services = new TestPlatformServices
         {
             DashboardProfile = TestSnapshots.Dashboard(),
-            AppInventory = new([], [work with { IsHidden = recreateShortcut }])
+            AppInventory = new([], [work with { IsHidden = force }])
         };
         var viewModel = TestWorkspaceFactory.Create(services);
         await viewModel.EnsureInitializedAsync();
@@ -134,8 +134,8 @@ public sealed class DashboardWorkspaceSnapshotTests
 
         services.LoadAppInventoryHandler = null;
         services.AppInventory = new([], [work with { IsHidden = true, IsIsolationEnabled = true, Label = "Updated" }]);
-        if (recreateShortcut)
-            await card.CreateShortcutCommand.ExecuteAsync(null);
+        if (force)
+            await card.ForceFreezeCommand.ExecuteAsync(null);
         else
             await card.ToggleFrozenCommand.ExecuteAsync(null);
         Assert.True(card.IsHidden);
@@ -225,13 +225,16 @@ public sealed class DashboardWorkspaceSnapshotTests
     public async Task A_refresh_preserves_unsaved_settings_and_picks_up_module_changes_in_the_same_snapshot()
     {
         var services = new TestPlatformServices { DashboardProfile = TestSnapshots.Dashboard() };
-        var viewModel = TestWorkspaceFactory.Create(services);
+        // Keep the edits pending until the explicit refresh, even on a heavily loaded test runner.
+        var viewModel = TestWorkspaceFactory.Create(services,
+            delayAsync: static (_, token) => Task.Delay(Timeout.InfiniteTimeSpan, token));
         await viewModel.EnsureInitializedAsync();
         viewModel.OpenSettingsSectionCommand.Execute(null);
         viewModel.ShowAllApps = true;
         viewModel.LoggingEnabled = false;
         viewModel.SelectLightThemeCommand.Execute(null);
         viewModel.TunguskaAutomationToken = "pending-edit";
+        Assert.Empty(services.SavedSettings);
         services.DashboardProfile = TestSnapshots.Dashboard(settings: AppSettingsSnapshot.Default with
         {
             CrossProfileFileShuttleEnabled = true

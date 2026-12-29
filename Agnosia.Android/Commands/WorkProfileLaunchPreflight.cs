@@ -9,12 +9,20 @@ internal static partial class WorkProfileLaunchPreflight
     public static async Task<WorkAppLaunchPlan> ReadLaunchPlanAsync(
         AndroidCommandCenter center, string packageName, CancellationToken token)
     {
+        var snapshot = await ReadPackageStateAsync(center, packageName, false, token).ConfigureAwait(false);
+        return WorkAppLaunchPlan.FromSnapshot(snapshot);
+    }
+
+    internal static async Task<PackageStateSnapshot> ReadPackageStateAsync(
+        AndroidCommandCenter center, string packageName, bool providerOnly, CancellationToken token)
+    {
         var query = new AndroidCommandEnvelope(Guid.NewGuid(), AndroidCommandKind.QueryPackageState,
             AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive,
-            AndroidCommandPriority.UserBlocking, TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(new PackageStateQuery(packageName), CommandJsonContext.Default.PackageStateQuery));
+            providerOnly ? AndroidCommandPriority.Background : AndroidCommandPriority.UserBlocking, TimeSpan.FromSeconds(30),
+            JsonSerializer.Serialize(new PackageStateQuery(packageName), CommandJsonContext.Default.PackageStateQuery))
+            { ProviderOnly = providerOnly };
         var result = await center.ExecuteAsync(query, token).ConfigureAwait(false);
-        return WorkAppLaunchPlan.FromSnapshot(PackageStateResultInterpreter.ReadSnapshot(result, packageName));
+        return PackageStateResultInterpreter.ReadSnapshot(result, packageName);
     }
 
     public static AndroidAppLaunchResult? Evaluate(

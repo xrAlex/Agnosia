@@ -27,6 +27,7 @@ namespace Agnosia.Android.Activities;
     AgnosiaActions.FinalizeProvision,
     AgnosiaActions.ProfilePing,
     AgnosiaActions.QueryApps,
+    AgnosiaActions.QueryWidgetApps,
     AgnosiaActions.QueryAppIcon,
     AgnosiaActions.QueryAppIcons,
     AgnosiaActions.QueryLogs,
@@ -46,12 +47,11 @@ namespace Agnosia.Android.Activities;
     AgnosiaActions.InstallPackage,
     AgnosiaActions.UninstallPackage,
     AgnosiaActions.FreezePackage,
+    AgnosiaActions.FreezeIsolatedApps,
     AgnosiaActions.UnfreezePackage,
     AgnosiaActions.RevokeRuntimePermissions,
     AgnosiaActions.SetLockdownEnabled,
     AgnosiaActions.SetLockdownInternetAccess,
-    AgnosiaActions.PrepareHiddenShortcut,
-    AgnosiaActions.CreateHiddenShortcut,
     AgnosiaActions.UnfreezeAndLaunch,
     AgnosiaActions.SetCrossProfileInteraction,
     AgnosiaActions.StartFileShuttleParentToWork,
@@ -66,8 +66,6 @@ public sealed partial class DummyActivity : Activity
     private const int PackageInstallerUserActionRequestCode = 7202;
     private static readonly TimeSpan PackageAvailabilityWaitTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan PackageAvailabilityRetryDelay = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan HideAfterInstallRetryTimeout = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan HideAfterInstallRetryDelay = TimeSpan.FromMilliseconds(500);
     private static readonly Type AdminReceiverType = typeof(AgnosiaDeviceAdminReceiver);
 
     private DevicePolicyManager? _policyManager;
@@ -164,133 +162,6 @@ public sealed partial class DummyActivity : Activity
         FinishWithResult(Result.Canceled, failedResult.ToIntent());
     }
 
-    private async Task ActionPrepareHiddenShortcutAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            if (!_isProfileOwner)
-            {
-                FinishWithError("Подготовка ярлыка скрытого приложения доступна только в рабочем профиле.");
-                return;
-            }
-
-            var packageName = Intent?.GetStringExtra("package");
-            if (string.IsNullOrWhiteSpace(packageName))
-            {
-                FinishWithError("Не указан пакет для ярлыка скрытого приложения.");
-                return;
-            }
-
-            var isSystem = Intent?.GetBooleanExtra(AndroidCommandContract.ExtraIsSystem, false) == true
-                           || AndroidWorkProfilePackageClassifier.IsSystemPackage(PackageManager, packageName);
-            Log.Debug(LogTag, $"Starting hidden shortcut preparation for {packageName}.");
-            var admin = AgnosiaUtilities.GetAdminComponent(this, AdminReceiverType);
-            using var operationLease = await HiddenAppSessionConcurrency
-                .EnterOperationAsync(cancellationToken)
-                .ConfigureAwait(false);
-
-            if (!TryMakePackageVisibleForPolicyOperation(
-                    admin,
-                    packageName,
-                    "hidden shortcut preparation",
-                    out var restoreHiddenState,
-                    out var visibilitySession,
-                    out var visibilityError))
-            {
-                FinishWithError(visibilityError ?? $"Android не смог восстановить {packageName} для подготовки ярлыка.");
-                return;
-            }
-
-            try
-            {
-                if (!await WaitForPackageAvailableAsync(packageName, cancellationToken).ConfigureAwait(false))
-                {
-                    FinishWithError(
-                        $"Android не видит {packageName} в рабочем профиле. Проверьте, что приложение установлено в рабочем профиле, и повторите действие.");
-                    return;
-                }
-
-                HiddenAppShortcutBuildResult metadataResult;
-                try
-                {
-                    metadataResult = await Task.Run(
-                        () => HiddenAppShortcutManager.BuildMetadataAsync(
-                            this,
-                            packageName,
-                            isSystem,
-                            cancellationToken),
-                        cancellationToken).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception exception)
-                {
-                    Log.Error(LogTag, $"Failed to prepare hidden shortcut for {packageName}: {exception}");
-                    FinishWithError($"Android не смог подготовить данные ярлыка для {packageName}.");
-                    return;
-                }
-
-                if (!metadataResult.Succeeded)
-                {
-                    FinishWithError(metadataResult.Error);
-                    return;
-                }
-
-                var hideError = isSystem
-                    ? null
-                    : await Task.Run(
-                        () => TryHidePackageAfterInstallAsync(_policyManager, admin, packageName, cancellationToken),
-                        cancellationToken).ConfigureAwait(false);
-                var preHideSucceeded = hideError is null;
-                if (preHideSucceeded)
-                {
-                    restoreHiddenState = false;
-                    if (visibilitySession is not null)
-                        HiddenAppSessionMonitorService.CompleteTemporaryVisibility(
-                            this, visibilitySession.SessionId, hiddenConfirmed: true);
-                    Log.Info(LogTag, isSystem
-                        ? $"System app {packageName} shortcut prepared without freezing."
-                        : $"Installed hidden app {packageName} was frozen before shortcut creation.");
-                }
-                else
-                {
-                    Log.Warn(LogTag,
-                        $"Stopping hidden shortcut creation after pre-hide failure. package={packageName}, error={hideError}");
-                    FinishWithError(hideError ?? $"Android не смог скрыть {packageName}.");
-                    return;
-                }
-
-                var result = new Intent();
-                HiddenAppShortcutManager.WriteMetadataToIntent(result, metadataResult.Metadata);
-                result.PutExtra(AndroidCommandContract.ResultPreHideSucceeded, preHideSucceeded);
-                if (!preHideSucceeded && !string.IsNullOrWhiteSpace(hideError))
-                    result.PutExtra(AndroidCommandContract.ResultError, hideError);
-                FinishWithResult(Result.Ok, result);
-            }
-            finally
-            {
-                if (restoreHiddenState)
-                    RestoreHiddenStateAfterPolicyOperation(
-                        admin,
-                        packageName,
-                        "incomplete hidden shortcut preparation",
-                        visibilitySession,
-                        out _);
-            }
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Log.Error(LogTag, $"ActionPrepareHiddenShortcut failed: {ex}");
-            FinishWithError("Android не смог подготовить ярлык скрытого приложения.");
-        }
-    }
-
     private bool TryMakePackageVisibleForPolicyOperation(
         ComponentName admin,
         string packageName,
@@ -379,18 +250,17 @@ public sealed partial class DummyActivity : Activity
 
     private async Task<bool> WaitForPackageAvailableAsync(
         string packageName,
-        CancellationToken cancellationToken,
-        bool includeHidden = false)
+        CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
         var attempt = 1;
         while (true)
         {
-            if (IsPackageAvailable(packageName, includeHidden))
+            if (IsPackageAvailable(packageName, includeHidden: true))
             {
                 if (attempt > 1)
                     Log.Info(LogTag,
-                        $"Package {packageName} became available for hidden shortcut preparation on attempt {attempt}.");
+                        $"Package {packageName} became available after install on attempt {attempt}.");
 
                 return true;
             }
@@ -407,7 +277,7 @@ public sealed partial class DummyActivity : Activity
         }
     }
 
-    private bool IsPackageAvailable(string packageName, bool includeHidden = false)
+    private bool IsPackageAvailable(string packageName, bool includeHidden)
     {
         try
         {
@@ -434,62 +304,6 @@ public sealed partial class DummyActivity : Activity
                 $"Failed to query package availability. package={packageName}, exception={exception.GetType().FullName}: {exception}");
             return false;
         }
-    }
-
-    private static async Task<string?> TryHidePackageAfterInstallAsync(
-        DevicePolicyManager? manager,
-        ComponentName admin,
-        string packageName,
-        CancellationToken cancellationToken)
-    {
-        if (manager is null) return $"Android не смог скрыть {packageName} после установки.";
-
-        var started = Stopwatch.GetTimestamp();
-        var attempt = 1;
-        while (true)
-        {
-            if (AndroidPolicyApi.TrySetApplicationHidden(manager, admin, packageName, true, LogTag,
-                    out var hideError))
-            {
-                if (attempt > 1)
-                    Log.Info(LogTag, $"Package {packageName} was hidden after install on attempt {attempt}.");
-
-                return null;
-            }
-
-            if (Stopwatch.GetElapsedTime(started) >= HideAfterInstallRetryTimeout)
-            {
-                Log.Warn(LogTag,
-                    $"Timed out hiding package {packageName} after install. lastError={hideError ?? "<none>"}.");
-                return hideError ?? $"Android не смог скрыть {packageName} после установки.";
-            }
-
-            await Task.Delay(HideAfterInstallRetryDelay, cancellationToken).ConfigureAwait(false);
-            attempt++;
-        }
-    }
-
-    private void ActionCreateHiddenShortcut()
-    {
-        var metadata = HiddenAppShortcutManager.TryReadMetadataFromIntent(Intent);
-        if (metadata is null)
-        {
-            FinishWithError("Не удалось прочитать данные ярлыка скрытого приложения.");
-            return;
-        }
-
-        Log.Debug(LogTag, $"Creating or updating pinned shortcut {metadata.ShortcutId} for {metadata.TargetPackage}.");
-        var shortcutPreparation = HiddenAppShortcutManager.CreateOrUpdatePinnedShortcut(this, metadata);
-        if (!shortcutPreparation.Succeeded)
-        {
-            FinishWithError(shortcutPreparation.Message);
-            return;
-        }
-
-        var result = new Intent();
-        result.PutExtra(AndroidCommandContract.ResultMessage, shortcutPreparation.Message);
-        result.PutExtra(AndroidCommandContract.ResultHideImmediately, shortcutPreparation.HideImmediately);
-        FinishWithResult(Result.Ok, result);
     }
 
     private void ActionUnfreezeAndLaunch()
@@ -548,7 +362,8 @@ public sealed partial class DummyActivity : Activity
                 return;
             }
 
-            var proxyIntent = HiddenAppShortcutManager.CreateInternalLaunchIntent(packageName, label: displayName);
+            Widgets.WidgetHideResultReceiver.Remember(this, intent);
+            var proxyIntent = new Intent(this, typeof(ProxyActivity)).SetAction(ProxyActivity.LaunchAction);
             proxyIntent.PutExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation,
                 intent?.GetBooleanExtra(AndroidCommandContract.ExtraLaunchWithoutIsolation, false) == true);
             if (AndroidIntentExtras.ReadPendingIntent(Intent, AndroidCommandContract.ExtraLaunchAcknowledgement) is { } acknowledgement)

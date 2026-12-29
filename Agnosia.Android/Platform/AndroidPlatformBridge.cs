@@ -9,7 +9,7 @@ using Android.OS;
 
 namespace Agnosia.Android.Platform;
 
-public sealed class AndroidPlatformBridge : IPlatformBridge
+public sealed partial class AndroidPlatformBridge : IPlatformBridge, IWidgetPlatformService
 {
     private readonly IAndroidActivityHostAccessor _activityHostAccessor;
     private readonly AndroidActivityCommandGateway _commandRunner;
@@ -306,20 +306,22 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
         return _appCommandCoordinator.UninstallAsync(app, cancellationToken);
     }
 
-    public Task<OperationResult> SetFrozenAsync(AppSnapshot app, bool hidden,
+    public async Task<OperationResult> SetFrozenAsync(AppSnapshot app, bool hidden,
         CancellationToken cancellationToken = default)
     {
-        return _appCommandCoordinator.SetFrozenAsync(app, hidden, cancellationToken);
+        var result = await _appCommandCoordinator.SetFrozenAsync(app, hidden, cancellationToken).ConfigureAwait(false);
+        if (result.Succeeded && app.Profile == ProfileKind.Work)
+            Widgets.AppWidgetCatalog.OnStatusChanged(app.PackageName,
+                hidden ? Widgets.WidgetStatus.Frozen : Widgets.WidgetStatus.AndroidManaged);
+        return result;
     }
 
-    public Task<OperationResult> ForceFreezeAsync(AppSnapshot app, CancellationToken cancellationToken = default)
+    public async Task<OperationResult> ForceFreezeAsync(AppSnapshot app, CancellationToken cancellationToken = default)
     {
-        return _appCommandCoordinator.ForceFreezeAsync(app, cancellationToken);
-    }
-
-    public Task<OperationResult> CreateShortcutAsync(AppSnapshot app, CancellationToken cancellationToken = default)
-    {
-        return _appCommandCoordinator.CreateShortcutAsync(app, cancellationToken);
+        var result = await _appCommandCoordinator.ForceFreezeAsync(app, cancellationToken).ConfigureAwait(false);
+        if (result.Succeeded)
+            Widgets.AppWidgetCatalog.OnStatusChanged(app.PackageName, Widgets.WidgetStatus.Frozen);
+        return result;
     }
 
     public Task<OperationResult> LaunchAsync(AppSnapshot app, CancellationToken cancellationToken = default)
@@ -364,11 +366,6 @@ public sealed class AndroidPlatformBridge : IPlatformBridge
     public Task<OperationResult> OpenDocumentsUiAsync(CancellationToken cancellationToken = default)
     {
         return _settingsCoordinator.OpenDocumentsUiAsync(cancellationToken);
-    }
-
-    public Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default)
-    {
-        return _settingsCoordinator.PinFileShuttleShortcutAsync(cancellationToken);
     }
 
     public Task<IReadOnlyList<AgnosiaModuleSnapshot>> LoadModulesAsync(CancellationToken cancellationToken = default)

@@ -20,12 +20,14 @@ internal sealed class ProviderCommandTransport(CommandAccessCoordinator accessCo
             return await ReadLogsAsync(envelope, access.Access!, cancellationToken).ConfigureAwait(false);
         if (envelope.Kind == AndroidCommandKind.QueryAppIcons)
         {
-            var query = JsonSerializer.Deserialize(envelope.PayloadJson ?? "null", CommandJsonContext.Default.QueryAppIconsRequest);
-            var names = query?.PackageNames?.Distinct(StringComparer.Ordinal).ToArray() ?? [];
+            var query = JsonSerializer.Deserialize(envelope.PayloadJson ?? "null", CommandJsonContext.Default.QueryAppIconsRequest)
+                        ?? QueryAppIconsRequest.Empty;
+            var names = query.PackageNames?.Distinct(StringComparer.Ordinal).ToArray() ?? [];
             var icons = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
-            foreach (var chunk in names.Chunk(ProviderCommandProtocol.MaxIcons))
+            foreach (var chunk in names.Chunk(query.WidgetSize ? 6 : ProviderCommandProtocol.MaxIcons))
             {
-                var result = await ReadIconsAsync(envelope, access.Access!, chunk, icons, cancellationToken).ConfigureAwait(false);
+                var result = await ReadIconsAsync(envelope, access.Access!, query with { PackageNames = chunk },
+                    icons, cancellationToken).ConfigureAwait(false);
                 if (result is not null) return result;
             }
             return AndroidCommandResultEnvelope.Success(envelope.CorrelationId, envelope.Kind, Kind,
@@ -71,19 +73,22 @@ internal sealed class ProviderCommandTransport(CommandAccessCoordinator accessCo
     }
 
     private async Task<AndroidCommandResultEnvelope?> ReadIconsAsync(AndroidCommandEnvelope envelope, CommandProviderAccess access,
-        string[] packages, Dictionary<string, byte[]?> icons, CancellationToken token)
+        QueryAppIconsRequest query, Dictionary<string, byte[]?> icons, CancellationToken token)
     {
+        var packages = query.PackageNames;
         var part = envelope with
         {
             CorrelationId = Guid.NewGuid(),
-            PayloadJson = JsonSerializer.Serialize(new QueryAppIconsRequest(packages), CommandJsonContext.Default.QueryAppIconsRequest)
+            PayloadJson = JsonSerializer.Serialize(query, CommandJsonContext.Default.QueryAppIconsRequest)
         };
         var result = await SendAsync(part, access, token).ConfigureAwait(false);
         if (result.ErrorCode == "payload_too_large" && packages.Length > 1)
         {
             var middle = packages.Length / 2;
-            return await ReadIconsAsync(envelope, access, packages[..middle], icons, token).ConfigureAwait(false)
-                   ?? await ReadIconsAsync(envelope, access, packages[middle..], icons, token).ConfigureAwait(false);
+            return await ReadIconsAsync(envelope, access, query with { PackageNames = packages[..middle] }, icons, token)
+                       .ConfigureAwait(false)
+                   ?? await ReadIconsAsync(envelope, access, query with { PackageNames = packages[middle..] }, icons, token)
+                       .ConfigureAwait(false);
         }
         if (!result.Succeeded) return result with { CorrelationId = envelope.CorrelationId };
         var response = JsonSerializer.Deserialize(result.PayloadJson ?? "null", CommandJsonContext.Default.QueryAppIconsResponse);
@@ -120,6 +125,11 @@ internal sealed class ProviderCommandTransport(CommandAccessCoordinator accessCo
                 return Failure(envelope, "outcome_unknown", stopwatch);
             if (exception is InvalidDataException) return Failure(envelope, "payload_too_large", stopwatch);
             if (exception is Java.Lang.SecurityException) return Failure(envelope, "authentication_failed", stopwatch);
+            if (exception is global::Android.OS.RemoteException or IOException or TimeoutException)
+            {
+                accessCoordinator.Invalidate("provider_unavailable");
+                return Failure(envelope, "provider_unavailable", stopwatch);
+            }
             accessCoordinator.Invalidate("profile_unavailable");
             return Failure(envelope, "profile_unavailable", stopwatch);
         }

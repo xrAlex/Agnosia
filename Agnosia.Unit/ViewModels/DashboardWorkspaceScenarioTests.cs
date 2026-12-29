@@ -85,36 +85,6 @@ public sealed class DashboardWorkspaceScenarioTests
         Assert.False(owner.StatusIsError);
     }
 
-    // Проверяет запрос создания ярлыка для приложения рабочего профиля.
-    [Fact]
-    public async Task CreateShortcutCommand_requests_shortcut_for_work_profile_app()
-    {
-        var services = new TestPlatformServices
-        {
-            DashboardProfile = TestSnapshots.Dashboard(
-                hasSetup: false,
-                workProfileAvailable: false,
-                workProfileState: WorkProfileStateKind.NoWorkProfile),
-            DefaultOperationResult = OperationResult.Success("Shortcut requested")
-        };
-        var owner = TestWorkspaceFactory.Create(services);
-        var app = TestWorkspaceFactory.CreateApp(
-            owner,
-            ProfileKind.Work,
-            "com.example.work",
-            "Work App",
-            isHidden: true,
-            canLaunch: false);
-
-        await app.CreateShortcutCommand.ExecuteAsync(null);
-
-        var request = Assert.Single(services.CreateShortcutRequests);
-        Assert.Equal("com.example.work", request.PackageName);
-        Assert.Equal(ProfileKind.Work, request.Profile);
-        Assert.True(app.ShowWorkControls);
-        Assert.False(owner.StatusIsError);
-    }
-
     // Проверяет, что service-only пакет рабочего профиля нельзя запустить как обычное приложение.
     [Fact]
     public void LaunchCommand_rejects_hidden_work_profile_app_without_front_door_activity()

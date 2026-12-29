@@ -167,11 +167,6 @@ public sealed class UnsupportedPlatformBridge : IPlatformBridge
         return AndroidOnlyFailureTask;
     }
 
-    public Task<OperationResult> CreateShortcutAsync(AppSnapshot app, CancellationToken cancellationToken = default)
-    {
-        return AndroidOnlyFailureTask;
-    }
-
     public Task<OperationResult> LaunchAsync(AppSnapshot app, CancellationToken cancellationToken = default)
     {
         return AndroidOnlyFailureTask;
@@ -207,11 +202,6 @@ public sealed class UnsupportedPlatformBridge : IPlatformBridge
     }
 
     public Task<OperationResult> OpenDocumentsUiAsync(CancellationToken cancellationToken = default)
-    {
-        return AndroidOnlyFailureTask;
-    }
-
-    public Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default)
     {
         return AndroidOnlyFailureTask;
     }

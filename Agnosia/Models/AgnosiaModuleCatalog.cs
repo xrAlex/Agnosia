@@ -13,7 +13,7 @@ public static class AgnosiaModuleCatalog
         AgnosiaModuleKind.VpnGuard,
         "VPN Guard",
         "Отключение личного VPN перед запуском изолированного приложения",
-        "VPN Guard отключает активный VPN при запуске изолированного приложения из Agnosia или по ярлыку. После заморозки можно автоматически включить выбранный VPN-клиент.");
+        "VPN Guard отключает активный VPN при запуске изолированного приложения из Agnosia или виджета. После заморозки можно автоматически включить выбранный VPN-клиент.");
 
     public static AgnosiaModuleMetadata Lockdown { get; } = new(
         AgnosiaModuleKind.Lockdown,

@@ -27,12 +27,6 @@ internal sealed class AndroidSettingsCoordinator(Func<Activity> getInitializedAc
         return AndroidSettingsStore.SaveAsync(activity, settings, includeModuleSettings, cancellationToken);
     }
 
-    public Task<OperationResult> PinFileShuttleShortcutAsync(CancellationToken cancellationToken = default)
-    {
-        var activity = getInitializedActivity();
-        return Task.Run(() => FileShuttleShortcutManager.RequestPin(activity), cancellationToken);
-    }
-
     public async Task<OperationResult> OpenDocumentsUiAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -27,15 +27,14 @@ internal sealed class QueryAppIconCommandHandler : IAndroidCommandHandler
         if (context.Context.PackageManager is not { } packageManager)
             return Failure(envelope, context, stopwatch, "PackageManager is unavailable.", "package_manager_unavailable");
 
-        var iconPng = await Task.Run(
-                () => AndroidAppIconWarmupQueue.TryLoadCachedOrQueue(
-                    context.Context,
-                    packageManager,
-                    request.PackageName),
-                cancellationToken)
-            .ConfigureAwait(false);
+        var response = await Task.Run(() =>
+        {
+            var icon = AndroidAppIconWarmupQueue.TryLoadCachedOrQueue(
+                context.Context, packageManager, request.PackageName, out var versionCode);
+            return new QueryAppIconResponse(icon, versionCode);
+        }, cancellationToken).ConfigureAwait(false);
 
-        return Success(envelope, context, stopwatch, iconPng);
+        return Success(envelope, context, stopwatch, response);
     }
 
     private static QueryAppIconRequest DeserializeRequest(string? payloadJson)
@@ -57,9 +56,9 @@ internal sealed class QueryAppIconCommandHandler : IAndroidCommandHandler
         AndroidCommandEnvelope envelope,
         AndroidCommandExecutionContext context,
         Stopwatch stopwatch,
-        byte[]? iconPng)
+        QueryAppIconResponse? response)
     {
-        var payloadJson = JsonSerializer.Serialize(new QueryAppIconResponse(iconPng), CommandJsonContext.Default.QueryAppIconResponse);
+        var payloadJson = JsonSerializer.Serialize(response ?? new QueryAppIconResponse(null), CommandJsonContext.Default.QueryAppIconResponse);
 
         stopwatch.Stop();
         return AndroidCommandResultEnvelope.Success(
@@ -69,7 +68,7 @@ internal sealed class QueryAppIconCommandHandler : IAndroidCommandHandler
             payloadJson,
             "App icon query completed.",
             stopwatch.Elapsed,
-            $"iconBytes={iconPng?.Length ?? 0}");
+            $"iconBytes={response?.IconPng?.Length ?? 0}");
     }
 
     private static AndroidCommandResultEnvelope Failure(
@@ -101,4 +100,5 @@ internal sealed record QueryAppIconRequest(
 
 internal sealed record QueryAppIconResponse(
     [property: JsonPropertyName(AndroidCommandContract.ResultIconPng)]
-    byte[]? IconPng);
+    byte[]? IconPng,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long VersionCode = 0);

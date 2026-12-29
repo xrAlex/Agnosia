@@ -85,6 +85,7 @@ public static class AndroidProfileCommandGateway
                     cancellationToken)
                 .ConfigureAwait(false);
 
+        var widgetSerial = Widgets.WidgetProfile.StoredSerial;
         var request = new QueryAppIconRequest(app.PackageName);
         var envelope = new AndroidCommandEnvelope(
             Guid.NewGuid(),
@@ -105,6 +106,10 @@ public static class AndroidProfileCommandGateway
 
         var response = AndroidProfileCommandJson.Deserialize(
             result.PayloadJson, CommandJsonContext.Default.QueryAppIconResponse, $"work app icon for {app.PackageName}");
+        if (result.Transport == AndroidCommandTransportKind.Activity && response?.IconPng is { Length: > 0 } icon)
+            Widgets.AppWidgetCatalog.OnActivityIcons(widgetSerial, new QueryAppIconsResponse(
+                new Dictionary<string, byte[]?> { [app.PackageName] = icon },
+                new Dictionary<string, long> { [app.PackageName] = response.VersionCode }));
         return response?.IconPng;
     }
 
@@ -154,8 +159,29 @@ public static class AndroidProfileCommandGateway
             icons[new AppItemKey(ProfileKind.Work, packageName)] = null;
 
         if (loadableWorkPackageNames.Length <= 0) return icons;
-        
-        var request = new QueryAppIconsRequest(loadableWorkPackageNames);
+
+        var workIcons = await LoadWorkIconsAsync(new QueryAppIconsRequest(loadableWorkPackageNames), cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var packageName in loadableWorkPackageNames)
+            if (workIcons.TryGetValue(packageName, out var iconPng))
+                icons[new AppItemKey(ProfileKind.Work, packageName)] = iconPng;
+        return icons;
+    }
+
+    internal static async Task<IReadOnlyDictionary<string, byte[]?>> LoadWorkIconsAsync(
+        QueryAppIconsRequest request, CancellationToken cancellationToken, bool foregroundEditor = false)
+    {
+        // Activity returns both the JSON payload and a legacy Bundle of the same icons.
+        if (request.WidgetSize && foregroundEditor && request.PackageNames.Length > 3)
+        {
+            var all = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
+            foreach (var batch in request.PackageNames.Chunk(3))
+                foreach (var pair in await LoadWorkIconsAsync(request with { PackageNames = batch },
+                             cancellationToken, true).ConfigureAwait(false))
+                    all[pair.Key] = pair.Value;
+            return all;
+        }
+        var widgetSerial = request.WidgetSize ? -1 : Widgets.WidgetProfile.StoredSerial;
         var envelope = new AndroidCommandEnvelope(
             Guid.NewGuid(),
             AndroidCommandKind.QueryAppIcons,
@@ -163,26 +189,22 @@ public static class AndroidProfileCommandGateway
             AndroidCommandInteractivity.NonInteractive,
             AndroidCommandPriority.Background,
             TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(request, CommandJsonContext.Default.QueryAppIconsRequest));
+            JsonSerializer.Serialize(request, CommandJsonContext.Default.QueryAppIconsRequest))
+            { ProviderOnly = request.WidgetSize && !foregroundEditor };
         var result = await ServiceRegistry.GetRequiredService<AndroidCommandCenter>()
             .ExecuteAsync(envelope, cancellationToken)
             .ConfigureAwait(false);
         if (!result.Succeeded)
         {
             Log.Warn(LogTag, $"Failed to query work app icons through command center. diagnostics={result.Diagnostics}");
-            return icons;
+            return new Dictionary<string, byte[]?>(StringComparer.Ordinal);
         }
 
         var response = AndroidProfileCommandJson.Deserialize(
-                result.PayloadJson, CommandJsonContext.Default.QueryAppIconsResponse, "work app icons")
-            ?? new QueryAppIconsResponse(new Dictionary<string, byte[]?>(StringComparer.Ordinal));
-        if (response.Icons is null) return icons;
-
-        foreach (var packageName in loadableWorkPackageNames)
-            if (response.Icons.TryGetValue(packageName, out var iconPng))
-                icons[new AppItemKey(ProfileKind.Work, packageName)] = iconPng;
-
-        return icons;
+            result.PayloadJson, CommandJsonContext.Default.QueryAppIconsResponse, "work app icons");
+        if (!request.WidgetSize && result.Transport == AndroidCommandTransportKind.Activity && response?.Icons is not null)
+            Widgets.AppWidgetCatalog.OnActivityIcons(widgetSerial, response);
+        return response?.Icons ?? new Dictionary<string, byte[]?>(StringComparer.Ordinal);
     }
 
     internal static async Task<IReadOnlyList<string>> QueryWorkCrossProfilePackagesAsync(
@@ -333,13 +355,14 @@ public static class AndroidProfileCommandGateway
         string packageName,
         bool hidden,
         string successMessage,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool afterInstall = false)
     {
         var envelope = new AndroidCommandEnvelope(Guid.NewGuid(),
             hidden ? AndroidCommandKind.FreezePackage : AndroidCommandKind.UnfreezePackage,
             AndroidCommandTargetProfile.Work, AndroidCommandInteractivity.NonInteractive, AndroidCommandPriority.Mutation,
             TimeSpan.FromSeconds(30),
-            JsonSerializer.Serialize(new SetPackageHiddenRequest(packageName), CommandJsonContext.Default.SetPackageHiddenRequest));
+            JsonSerializer.Serialize(new SetPackageHiddenRequest(packageName, afterInstall), CommandJsonContext.Default.SetPackageHiddenRequest));
         var center = ServiceRegistry.GetRequiredService<AndroidCommandCenter>();
         var result = await center.ExecuteAsync(envelope, cancellationToken).ConfigureAwait(false);
         if (result.ErrorCode == "outcome_unknown" && !cancellationToken.IsCancellationRequested)

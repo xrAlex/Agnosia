@@ -270,14 +270,6 @@
                                                        Text="Открыть Files" />
                                         </StackPanel>
                                     </Button>
-                                    <Button AutomationProperties.Name="Добавить ярлык на рабочий стол"
-                                            HorizontalAlignment="Stretch"
-                                            HorizontalContentAlignment="Center"
-                                            IsEnabled="{Binding CanOpenDocumentsUi}"
-                                            Command="{Binding PinFileShuttleShortcutCommand}">
-                                        <TextBlock Classes="button-label" TextWrapping="Wrap" TextAlignment="Center"
-                                                   Text="Добавить ярлык на рабочий стол" />
-                                    </Button>
                                 </StackPanel>
                             </Grid>
                         </Border>

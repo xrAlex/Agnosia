@@ -5,6 +5,7 @@ using Agnosia.Android.Commands;
 using Agnosia.Android.Commands.Handlers;
 using Agnosia.Android.Packages;
 using Agnosia.Android.Serialization;
+using Agnosia.Android.Widgets;
 using Agnosia.Models;
 using Xunit;
 
@@ -26,11 +27,17 @@ public sealed class CommandJsonContextTests
         Check(new QueryAppsResponse("[]", ["com.example"], 4, true, 10), context.QueryAppsResponse);
         Check(new QueryAppIconRequest(null), context.QueryAppIconRequest);
         Check(new QueryAppIconResponse([0, 1, 254, 255]), context.QueryAppIconResponse);
+        Check(new QueryAppIconResponse([0, 1, 254, 255], 4_294_967_301), context.QueryAppIconResponse);
         Check(new QueryAppIconsRequest(["com.example"]), context.QueryAppIconsRequest);
+        Check(new QueryAppIconsRequest(["com.example"], WidgetSize: true), context.QueryAppIconsRequest);
+        Check(WidgetApp.IconRequest([new WidgetApp("com.example", "Example", WidgetStatus.Frozen, VersionCode: 4_294_967_301)]),
+            context.QueryAppIconsRequest);
         Check(new QueryAppIconsResponse(new Dictionary<string, byte[]?>
         {
             ["com.example"] = [1, 2, 3], ["missing"] = null
         }), context.QueryAppIconsResponse);
+        Check(new QueryAppIconsResponse(new Dictionary<string, byte[]?> { ["com.example"] = [1, 2, 3] },
+            new Dictionary<string, long> { ["com.example"] = 4_294_967_301 }), context.QueryAppIconsResponse);
         Check(new ProviderLogPageRequest("token", 12), context.ProviderLogPageRequest);
         Check(new ProviderLogPageResponse("[]", 8, true), context.ProviderLogPageResponse);
         Check(new PackageStateQuery("com.example"), context.PackageStateQuery);
@@ -45,6 +52,29 @@ public sealed class CommandJsonContextTests
         Check(permissions, context.AppPermissionSnapshotArray);
         Check<IReadOnlyList<AppPermissionSnapshot>>(permissions, context.IReadOnlyListAppPermissionSnapshot);
         Check(new SetPackageHiddenRequest("com.example"), context.SetPackageHiddenRequest);
+        Check(new SetPackageHiddenRequest("com.example", AfterInstall: true), context.SetPackageHiddenRequest);
+    }
+
+    [Fact]
+    public void Widget_metadata_preserves_typed_requests_outcomes_and_persisted_selections()
+    {
+        var commands = CommandJsonContext.Default;
+        Check(new QueryWidgetAppsRequest("page", 0, null, ["com.example"]), commands.QueryWidgetAppsRequest);
+        Check(new QueryWidgetAppsResponse([new("com.example", "Тест", 1L << 35, false, true, true, true, "launch")],
+            1, false, "revision"), commands.QueryWidgetAppsResponse);
+        Check(new PackageStateResult("com.example", true, false, "launch", false, true, true, true),
+            commands.PackageStateResult);
+        Check(new FreezeIsolatedAppsResult(2, 1, [new("a", "first", true), new("b", "second", false)]),
+            commands.FreezeIsolatedAppsResult);
+
+        var storage = AndroidStorageJsonContext.Default;
+        Check(WidgetSettings.Default with { Order = WidgetOrder.Manual, Packages = ["b", "a"] },
+            storage.WidgetSettings);
+        Check(new WidgetSnapshot(12, [new("a", "Тест", WidgetStatus.Pending, "launch", 5)], true),
+            storage.WidgetSnapshot);
+        var legacy = JsonSerializer.Deserialize("""{"ProfileSerial":12,"Apps":[]}""", storage.WidgetSnapshot);
+        Assert.NotNull(legacy);
+        Assert.False(legacy.Complete);
     }
 
     [Fact]

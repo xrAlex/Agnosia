@@ -9,11 +9,13 @@ public sealed partial class HiddenAppSessionMonitorService
 {
     private static readonly Lock PersistedStateSync = new();
 
-    internal static HashSet<string> GetPackagesAwaitingHide()
+    internal static HiddenAppSessionStoreState ReadWidgetState()
     {
         TryLoadPersistedState(out var state);
-        return state.GetPackagesAwaitingHide();
+        return state;
     }
+
+    internal static HashSet<string> GetPackagesAwaitingHide() => ReadWidgetState().GetPackagesAwaitingHide();
 
     internal static bool HasCompletedLaunch(string packageName, string launchId)
     {
